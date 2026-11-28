@@ -51,6 +51,12 @@ def build_config(runtime_dir,node,token_file,port,old=None,claude_journal_keys=N
         # Preserve existing local preferences when updating, but not raw unknown data.
         for key in ("refresh_seconds","store_dirs","status_file","pinned_rea_pids","pinned_tunnel_pids","pinned_client_pids","journal_max_megabytes","event_dir"):
             if key in old:conf[key]=old[key]
+    if old:
+        for client in ("chatgpt","claude"):
+            previous=old.get("clients",{}).get(client,{})
+            if isinstance(previous.get("enabled"),bool):conf["clients"][client]["enabled"]=previous["enabled"]
+            if client=="chatgpt" and isinstance(previous.get("investigation_keys"),list):
+                conf["clients"][client]["investigation_keys"]=previous["investigation_keys"]
     conf["runtime"]={"runtime_dir":str(root),"mux_path":str(mux),"node_path":str(node)}
     if token_file:
         token=canonical(token_file)
@@ -59,7 +65,7 @@ def build_config(runtime_dir,node,token_file,port,old=None,claude_journal_keys=N
     conf["clients"]["chatgpt"]["daemon_port"]=port
     if chatgpt_adapter:
         adapter=canonical(chatgpt_adapter)
-        if not adapter.is_file() or adapter==mux or adapter.name in ("rea_persistent_daemon.cjs","rea_proxy.cjs"):raise ValueError("Selecciona un adaptador stdio existente del túnel, no el mux o daemon.")
+        if not adapter.is_file() or adapter==mux or adapter.name.lower() in ("rea_persistent_daemon.cjs","rea_proxy.cjs"):raise ValueError("Selecciona un adaptador stdio existente del túnel, no el mux o daemon.")
         conf["clients"]["chatgpt"]["adapter_path"]=str(adapter)
         conf["clients"]["chatgpt"]["adapter_args"]=list(chatgpt_adapter_args or [])
     keys=["claude"]
@@ -105,6 +111,7 @@ def main():
     args=parser.parse_args()
     try:
         old=read(args.config) if args.config.exists() else {}
+        if not isinstance(old,dict) or not isinstance(old.get("clients",{}),dict) or not isinstance(old.get("runtime",{}),dict):raise ValueError("Configuración anterior inválida.")
         runtime=args.runtime_dir or prompt("Carpeta existente REA_MCP_Windows",old.get("runtime",{}).get("runtime_dir") or os.environ.get("REA_MCP_HOME"))
         if not runtime:raise ValueError("Selecciona una instalación autorizada de REA.")
         node=args.node or prompt("Ruta de node.exe",old.get("runtime",{}).get("node_path") or detect_node())
@@ -112,7 +119,7 @@ def main():
         default_token=canonical(runtime)/"rea_persistent.token"
         known=old.get("clients",{}).get("chatgpt",{})
         token=args.token_file if args.token_file is not None else (known.get("token_file") or (str(default_token) if default_token.is_file() else ""))
-        port=args.daemon_port or int(known.get("daemon_port",49377))
+        port=args.daemon_port if args.daemon_port is not None else int(known.get("daemon_port",49377))
         keys=args.claude_journal_key or old.get("clients",{}).get("claude",{}).get("investigation_keys",[])
         config=build_config(runtime,node,token,port,old,keys,args.chatgpt_adapter or known.get("adapter_path"),args.chatgpt_adapter_arg if args.chatgpt_adapter_arg is not None else known.get("adapter_args"))
         atomic_json(args.config,config)
@@ -126,7 +133,7 @@ def main():
         print("Entrada de Claude generada: "+str(snippet))
         if not token:print("ChatGPT: sin archivo de autenticación local; se mostrará solo observación de procesos.")
         print("Ejecuta INICIAR.cmd. Si migras Claude, inicia una nueva sesión con la entrada generada.")
-    except (OSError,ValueError,TypeError,EOFError) as error:
+    except (OSError,ValueError,TypeError,AttributeError,EOFError) as error:
         # Avoid printing raw exceptions from JSON/files containing private data.
         print("Configuración no completada: "+(str(error) if isinstance(error,ValueError) and not isinstance(error,json.JSONDecodeError) else type(error).__name__),file=sys.stderr)
         return 2

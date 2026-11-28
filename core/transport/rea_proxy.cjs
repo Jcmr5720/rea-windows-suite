@@ -97,7 +97,8 @@ function main() {
   const base=path.join(process.env.LOCALAPPDATA||os.homedir(),'REA-Windows-Suite');
   const localPath=value=>String(value||'').replace(/%([^%]+)%/g,(_,key)=>process.env[key]||'%'+key+'%');
   const dir=config.event_dir?localPath(config.event_dir):path.join(base,'events');
-  fs.mkdirSync(dir,{recursive:true});
+  // A missing or unwritable telemetry directory must never prevent forwarding.
+  try { fs.mkdirSync(dir,{recursive:true}); } catch {}
   const destination=path.join(dir,client+'-'+process.pid+'-'+Date.now()+'.jsonl');
   let size=0;
   function write(event) {
@@ -118,8 +119,8 @@ function main() {
     const adapter=config.clients?.chatgpt?.adapter_path;
     const configuredArgs=config.clients?.chatgpt?.adapter_args||[];
     if(typeof adapter!=='string'||!path.isAbsolute(adapter)||!fs.statSync(adapter).isFile()||
-       path.resolve(adapter)===path.resolve(runtime.mux_path)||
-       ['rea_persistent_daemon.cjs','rea_proxy.cjs'].includes(path.basename(adapter))||
+       (process.platform==='win32'?path.resolve(adapter).toLowerCase():path.resolve(adapter))===(process.platform==='win32'?path.resolve(runtime.mux_path).toLowerCase():path.resolve(runtime.mux_path))||
+       ['rea_persistent_daemon.cjs','rea_proxy.cjs'].includes(path.basename(adapter).toLowerCase())||
        !Array.isArray(configuredArgs)||configuredArgs.some(v=>typeof v!=='string'))throw Error('Existing ChatGPT adapter required');
     script=adapter;args=configuredArgs;
   }

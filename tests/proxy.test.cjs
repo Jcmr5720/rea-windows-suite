@@ -33,6 +33,11 @@ test('real local proxy round trip and telemetry',()=>{
     assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(result.stdout).id,'t');
     const trace=fs.readdirSync(eventDir).map(f=>fs.readFileSync(path.join(eventDir,f),'utf8')).join('');
     assert.match(trace,/"client":"claude"/);assert.match(trace,/"type":"response"/);assert.doesNotMatch(trace,/private-(input|result)/);
+    // Deliberately make event_dir a file, so mkdir/append must fail without breaking MCP.
+    const blocked=path.join(root,'blocked-events');fs.writeFileSync(blocked,'blocked');
+    fs.writeFileSync(cfg,JSON.stringify({runtime:{node_path:process.execPath,mux_path:mux},event_dir:blocked}));
+    const withoutTelemetry=cp.spawnSync(process.execPath,[path.join(__dirname,'../core/transport/rea_proxy.cjs'),'claude',cfg],{input:JSON.stringify(req)+'\n',encoding:'utf8',timeout:8000,env:{...process.env,LOCALAPPDATA:root}});
+    assert.equal(withoutTelemetry.status,0,withoutTelemetry.stderr);assert.equal(JSON.parse(withoutTelemetry.stdout).id,'t');
     const refused=cp.spawnSync(process.execPath,[path.join(__dirname,'../core/transport/rea_proxy.cjs'),'chatgpt',cfg],{encoding:'utf8',timeout:8000,env:{...process.env,LOCALAPPDATA:root}});
     assert.equal(refused.status,2);assert.equal(refused.stdout,'');
   } finally {fs.rmSync(root,{recursive:true,force:true});}

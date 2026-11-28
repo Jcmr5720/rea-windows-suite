@@ -1,0 +1,20 @@
+# Contributing / Cómo colaborar
+
+Thank you for helping improve REA Windows Suite. Issues and pull requests are welcome in English or Spanish. The public suite integrates with an authorized REA runtime; it does not distribute the private engine.
+
+1. Open an issue describing the problem or proposal (include version, Windows version, and reproducible steps). Use demo data whenever possible.
+2. Make a small, focused change with tests. Do not alter the MCP payload, runtime coordination or tunnel authentication.
+3. Run the checks below before submitting a pull request.
+
+```powershell
+$env:PYTHONPATH = 'apps/dashboard'
+python -m unittest discover -s tests -v
+node --test --test-concurrency=1 tests/proxy.test.cjs tests/dashboard.test.cjs
+python scripts/build_portable.py
+```
+
+For screenshot changes, install the optional development tools `playwright` and `Pillow`, install Chromium using `python -m playwright install chromium`, then run `python scripts/capture_demo.py`. It uses one browser and one page, with no parallel E2E execution. All screenshots must be made from demo mode.
+
+**Privacy:** never commit tokens, private runtime binaries, full user paths, real logs, or MCP request/response contents. See [security](SECURITY.md).
+
+Please do not use fake stars, downloads, reviews or synthetic benchmarks to promote the project.

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="title desc">
+  <title id="title">REA WINDOWS SUITE</title><desc id="desc">Windows MCP observability for ChatGPT and Claude, represented as connected local process nodes.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#080E19"/><stop offset="1" stop-color="#152B3B"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9DF7E0"/><stop offset="1" stop-color="#35BFE0"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#142638"/><stop offset="1" stop-color="#0D1725"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#72D7E5" stroke-opacity=".07"/></pattern>
+    <radialGradient id="glow"><stop stop-color="#40CED1" stop-opacity=".19"/><stop offset="1" stop-color="#40CED1" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1280" height="500" rx="28" fill="url(#bg)"/><rect x="1" y="1" width="1278" height="498" rx="27" stroke="#294759" fill="none"/>
+  <rect x="1" y="1" width="1278" height="498" rx="27" fill="url(#grid)"/><ellipse cx="981" cy="247" rx="297" ry="251" fill="url(#glow)"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <g transform="translate(60 55)"><rect width="76" height="76" rx="19" fill="#143342" stroke="#3D8490" stroke-width="2"/><path d="M17 56V20h24a11 11 0 0 1 0 22h-9l20 14M17 56h13m22-36h11v11" fill="none" stroke="url(#accent)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="61" cy="51" r="4.5" fill="#7DEBDA"/></g>
+    <text x="157" y="82" fill="#77E7D9" font-size="14" font-weight="700" letter-spacing="3.4">LOCAL-FIRST · MCP</text><text x="157" y="109" fill="#98B2C8" font-size="17">Windows observability toolkit</text>
+    <text x="59" y="226" fill="#F0F7FF" font-size="90" font-weight="800" letter-spacing="-5">REA</text>
+    <text x="63" y="289" fill="url(#accent)" font-size="45" font-weight="750" letter-spacing="1.5">WINDOWS SUITE</text>
+    <text x="63" y="333" fill="#ADC1D4" font-size="22">Monitor your MCP infrastructure.</text><text x="63" y="362" fill="#ADC1D4" font-size="22">Understand every local connection.</text>
+    <g transform="translate(63 400)" font-size="13" font-weight="700" letter-spacing=".9">
+      <rect width="112" height="34" rx="8" fill="#12343B" stroke="#336A73"/><circle cx="16" cy="17" r="4" fill="#77E7D9"/><text x="29" y="22" fill="#B9F5E8">CHATGPT</text>
+      <rect x="123" width="102" height="34" rx="8" fill="#352B23" stroke="#6D503B"/><circle cx="138" cy="17" r="4" fill="#F7BB7D"/><text x="151" y="22" fill="#F5D8B9">CLAUDE</text>
+      <rect x="236" width="128" height="34" rx="8" fill="#162636" stroke="#3B5268"/><text x="253" y="22" fill="#AFC6DC">READ-ONLY</text>
+    </g>
+    <!-- Technical illustration, not a screenshot. -->
+    <g transform="translate(706 64)">
+      <rect width="509" height="372" rx="20" fill="url(#panel)" stroke="#38556A" stroke-width="1.4"/>
+      <circle cx="25" cy="24" r="4" fill="#70E7D1"/><circle cx="39" cy="24" r="4" fill="#52718A"/><circle cx="53" cy="24" r="4" fill="#52718A"/><text x="485" y="29" text-anchor="end" font-size="11" font-weight="700" fill="#91ABC1" letter-spacing="2">LOCAL SYSTEM</text><path d="M0 47H509" stroke="#29445A"/>
+      <g transform="translate(25 66)"><rect width="215" height="76" rx="11" fill="#0B1D2B" stroke="#365D66"/><text x="16" y="25" fill="#7DEBDA" font-size="12" letter-spacing="1.1">CLIENT 01</text><text x="16" y="50" fill="#E4F4FA" font-size="21" font-weight="700">ChatGPT</text><circle cx="192" cy="22" r="5" fill="#64E1B2"/><rect x="244" width="215" height="76" rx="11" fill="#0B1D2B" stroke="#6D583F"/><text x="260" y="25" fill="#F7BB7D" font-size="12" letter-spacing="1.1">CLIENT 02</text><text x="260" y="50" fill="#E4F4FA" font-size="21" font-weight="700">Claude</text><circle cx="436" cy="22" r="5" fill="#F7BB7D"/>
+        <path d="M108 76V103H229M352 76V103H229V124" fill="none" stroke="#59AAB9" stroke-width="2" stroke-dasharray="5 6"/><circle cx="229" cy="104" r="5" fill="#78EBDA"/>
+        <rect x="75" y="124" width="308" height="54" rx="10" fill="#173241" stroke="#4F9CA4"/><text x="229" y="146" fill="#83EFDA" font-size="11" letter-spacing="2" text-anchor="middle">RESOURCE GATE</text><text x="229" y="164" font-size="13" fill="#E3F6FA" font-weight="700" text-anchor="middle">REA runtime</text>
+        <rect y="196" width="459" height="85" rx="10" fill="#0A1522" stroke="#294456"/><path d="M14 218H445M14 236H445M14 254H445" stroke="#254354" stroke-dasharray="3 6"/><path d="M14 262L60 248 89 256 130 232 174 239 218 219 263 244 302 225 352 235 395 213 445 226" fill="none" stroke="#72E3DB" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 249L60 259 89 245 130 251 174 229 218 247 263 236 302 248 352 220 395 242 445 234" fill="none" stroke="#849FFF" stroke-width="2" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <text x="63" y="471" fill="#72899E" font-size="12" letter-spacing="1.7">C#  /  PYTHON  /  RUST  /  NODE.JS</text><text x="1215" y="471" text-anchor="end" fill="#72899E" font-size="12" letter-spacing="1.7">REA WINDOWS SUITE</text>
+  </g>
+</svg>

@@ -12,9 +12,9 @@ main{max-width:1540px;margin:0 auto;padding:28px 34px 45px}.eyebrow{color:var(--
 </style>
 </head>
 <body>
-<header><div class="brand"><div class="logo">R</div><div><h1>REA Windows Suite</h1><p>Centro de actividad · Windows</p></div></div><div class="header-right"><span id="mode" class="badge neutral"><span class="dot"></span>conectando</span><span id="live" class="badge neutral"><span class="dot"></span>esperando muestra</span><span id="stamp" class="sub">—</span></div></header>
+<header><div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 44 44" width="32" height="32" fill="none"><path d="M8 33V11h15a7 7 0 0 1 0 14h-5l12 8" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 33h8m14-22h6v6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><circle cx="35" cy="30" r="3" fill="currentColor"/></svg></div><div><h1>REA Windows Suite</h1><p>Centro de actividad · Windows</p></div></div><div class="header-right"><span id="mode" class="badge neutral"><span class="dot"></span>conectando</span><span id="live" class="badge neutral"><span class="dot"></span>esperando muestra</span><span id="stamp" class="sub">—</span></div></header>
 <main>
-<div class="intro"><div><div class="eyebrow">Observabilidad local · v0.1</div><h2>Infraestructura y túneles</h2><p>Supervisa conexiones, procesos, uso de recursos e investigaciones de REA.</p></div><div class="badge neutral">Solo lectura · 127.0.0.1</div></div>
+<div class="intro"><div><div class="eyebrow">Observabilidad local · v0.1.1</div><h2>Infraestructura y túneles</h2><p>Supervisa conexiones, procesos, uso de recursos e investigaciones de REA.</p></div><div class="badge neutral">Solo lectura · 127.0.0.1</div></div>
 <section class="client-grid" id="client_grid" aria-label="Clientes REA"><div class="client-card"><h3>ChatGPT</h3><p class="sub">Esperando observaciones.</p></div><div class="client-card"><h3>Claude</h3><p class="sub">Esperando observaciones.</p></div></section>
 <section class="grid" aria-label="Métricas principales">
 <div class="card"><h3>Procesos vinculados</h3><div id="process_count" class="value">—</div><div class="sub">REA y sus descendientes detectados</div></div>
@@ -63,7 +63,7 @@ if(current==='operations'){columns=['Cliente','Operación','Estado','Fase','Obje
 if(current==='events'){columns=['Cliente','Evento','Herramienta','Estado','Hora','Duración','Operación'];values=rows.map(r=>[esc(clientName(r.client)),esc(r.type),esc(r.tool||'—'),badge(r.status),esc(stamp(r.timestamp)),r.duration_ms==null?'—':fmt(r.duration_ms)+' ms',esc(r.operation_id||'—')]);set('detail_note','Solo llamadas observadas por proxies locales etiquetados; no registra argumentos, respuestas completas ni secretos.')}
 el('detail').innerHTML=values.length?'<table><thead><tr>'+columns.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+values.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'<div class="empty">No hay resultados disponibles para esta vista.</div>'
 }
-function render(d){data=d;if(d.loading){showBadge('live','cargando','neutral');return;}if(d.error){showBadge('live','error de lectura','bad');el('alerts').innerHTML=(d.notes||[]).map(n=>'<li>'+esc(n)+'</li>').join('');return;}let m=d.metrics||{};renderClients(d);
+function render(d){data=d;if(d.loading){showBadge('live','cargando','neutral');return;}if(d.error){showBadge('live','error de lectura · última muestra','bad');el('alerts').innerHTML=(d.notes||[]).map(n=>'<li>'+esc(n)+'</li>').join('');return;}let m=d.metrics||{};renderClients(d);
 showBadge('mode',d.mode==='demo'?'DEMO · no son datos reales':'monitor local',d.mode==='demo'?'warn':'good');
 showBadge('live','muestra recibida','good');set('stamp','Actualizado '+stamp(d.updated_at));
 for(let [id,v] of Object.entries({process_count:m.processes,tunnels:m.tunnels,connections:m.established,active:m.active,failed:m.failed,tunnel_conn:m.tunnel_connections,flow_tunnels:m.tunnels,flow_rea:m.processes,flow_ops:m.active}))set(id,fmt(v))

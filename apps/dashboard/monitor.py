@@ -4,6 +4,8 @@ import datetime as dt
 import http.server
 import hashlib
 import json
+import math
+import ntpath
 import os
 from pathlib import Path
 import re
@@ -33,7 +35,7 @@ def now():
 
 def to_time(v):
     if isinstance(v, (int,float)):
-        return v / 1000 if v > 1e12 else v
+        return (v / 1000 if v > 1e12 else v) if math.isfinite(v) else None
     try:
         return dt.datetime.fromisoformat(str(v).replace("Z","+00:00")).timestamp()
     except (ValueError,TypeError,OverflowError):
@@ -82,8 +84,23 @@ def load_config(config_path=None):
         defaults.update(custom)
     except FileNotFoundError: pass
     except (OSError,ValueError) as exc: raise ValueError("No se pudo cargar config.json") from exc
-    defaults["refresh_seconds"] = min(60,max(3,int(defaults["refresh_seconds"])))
-    defaults["journal_max_megabytes"] = min(100,max(1,int(defaults["journal_max_megabytes"])))
+    # Validate the shape once so bad edits fail explicitly instead of leaving a stale dashboard.
+    for key in ("store_dirs", "pinned_rea_pids", "pinned_tunnel_pids"):
+        if not isinstance(defaults.get(key),list):raise ValueError("Configuración inválida: "+key)
+    if any(not isinstance(p,str) for p in defaults["store_dirs"]):raise ValueError("Configuración inválida: store_dirs")
+    for key in ("runtime","clients","pinned_client_pids"):
+        if not isinstance(defaults.get(key,{}),dict):raise ValueError("Configuración inválida: "+key)
+    for client in rea_clients.CLIENTS:
+        entry=defaults.get("clients",{}).get(client,{})
+        if not isinstance(entry,dict) or not isinstance(entry.get("investigation_keys",[]),list):raise ValueError("Configuración inválida: clients")
+        pids=defaults.get("pinned_client_pids",{}).get(client,[])
+        if not isinstance(pids,list) or any(type(p) is not int or p<=0 for p in pids):raise ValueError("Configuración inválida: pinned_client_pids")
+    for key in ("pinned_rea_pids","pinned_tunnel_pids"):
+        if any(type(p) is not int or p<=0 for p in defaults[key]):raise ValueError("Configuración inválida: "+key)
+    try:
+        defaults["refresh_seconds"] = min(60,max(3,int(defaults["refresh_seconds"])))
+        defaults["journal_max_megabytes"] = min(100,max(1,int(defaults["journal_max_megabytes"])))
+    except (TypeError,ValueError,OverflowError) as exc:raise ValueError("Configuración inválida: intervalos o límites") from exc
     return defaults
 
 def bundled_collectors(root=None):
@@ -106,6 +123,22 @@ def bundled_collectors(root=None):
         except OSError:continue
     return verified
 
+def node_script_identity(command,name,expected):
+    """Only the direct Node script and its next argument establish identity.
+
+    Deliberately fail closed for unconventional or ambiguous launch commands.
+    """
+    if ntpath.basename(name).lower() not in ("node.exe","node"):return False,False,""
+    parts=re.findall(r'"[^"\r\n]*"|[^\s"]+',command or "")
+    if len(parts)<2:return False,False,""
+    script=parts[1].strip('"')
+    base=ntpath.basename(script).lower()
+    daemon=base=="rea_persistent_daemon.cjs"
+    verified=bool(daemon and expected and ntpath.isabs(script) and ntpath.normcase(ntpath.normpath(script))==ntpath.normcase(ntpath.normpath(expected)))
+    proxy=base=="rea_proxy.cjs"
+    client=parts[2].strip('"').lower() if proxy and len(parts)>2 else ""
+    return daemon,verified,client if client in rea_clients.CLIENTS else ""
+
 class Collectors:
     def __init__(self,config=None):
         self.expected_daemon=str(Path(config["runtime"]["runtime_dir"])/"rea_persistent_daemon.cjs") if config and config.get("runtime",{}).get("runtime_dir") else ""
@@ -120,7 +153,7 @@ class Collectors:
             return
         if (BASE/"bin"/"manifest.json").exists():
             self.notes.append("El paquete nativo está incompleto o no pasó la comprobación de integridad; se usarán respaldos.")
-        build = Path(os.environ.get("LOCALAPPDATA",str(BASE))) / "REA-Monitor" / "build"
+        build = Path(os.environ.get("LOCALAPPDATA",str(BASE))) / "REA-Windows-Suite" / "build"
         try:
             build.mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -174,13 +207,13 @@ ConvertTo-Json -InputObject $out -Compress -Depth 3
             rows = json.loads(run([Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe","-NoProfile","-NonInteractive","-Command",ps],15))
             for p in rows:
                 name = (p.get("name") or "").lower()
-                text = ((p.pop("cmd",None) or "")+" "+(p.pop("path",None) or "")).lower()
+                command=p.pop("cmd",None) or ""
+                text = (command+" "+(p.pop("path",None) or "")).lower()
                 p["tunnel_hint"]=any(x in name for x in TUNNEL_NAMES)
                 p["engine_hint"]=any(x in name for x in ENGINE_NAMES)
-                p["daemon_hint"]="rea_persistent_daemon.cjs" in text and "node" in name
-                p["daemon_verified_path"]=bool(p["daemon_hint"] and self.expected_daemon and self.expected_daemon.lower() in text)
-                p["proxy_hint"]="rea_proxy.cjs" in text and "node" in name
-                p["client_hint"]="chatgpt" if p["daemon_hint"] or ("rea-windows-tunnel" in text and p["tunnel_hint"]) or "rea_chatgpt" in text or (p["proxy_hint"] and "chatgpt" in text) else "claude" if p["proxy_hint"] and "claude" in text else ""
+                p["daemon_hint"],p["daemon_verified_path"],proxy_client=node_script_identity(command,name,self.expected_daemon)
+                p["proxy_hint"]=bool(proxy_client)
+                p["client_hint"]=proxy_client or ("chatgpt" if p["daemon_hint"] or ("rea-windows-tunnel" in text and p["tunnel_hint"]) or "rea_chatgpt" in text else "")
                 p["claude_parent"]=name in ("claude.exe","claude")
                 p["service_hint"]=any(x in text for x in ("rea_mcp_mux","rea_chatgpt","bridge.js","rea_analysis_manager","rea_persistent_daemon.cjs","rea_proxy.cjs"))
                 p["rea_hint"]=(any(x in text for x in REA_MARKERS) or p["daemon_hint"] or p["proxy_hint"]) and (p["engine_hint"] or p["tunnel_hint"] or any(x in name for x in ("rea","powershell","pwsh","cmd.exe"))) and not any(x in text for x in ("rea-monitor","monitor.py","processcollector.exe"))
@@ -214,7 +247,7 @@ def parse_socket_lines(raw):
     return rows
 
 def classify(rows, config):
-    items = {int(p["pid"]): p for p in rows if p.get("pid") is not None}
+    items = {int(p["pid"]): p for p in rows if type(p.get("pid")) is int and p["pid"]>0}
     pinned_clients=config.get("pinned_client_pids",{})
     pins = set(config.get("pinned_rea_pids",[])) | set(config.get("pinned_tunnel_pids",[])) | {pid for client in rea_clients.CLIENTS for pid in pinned_clients.get(client,[])}
     known = {pid for pid,p in items.items() if p.get("rea_hint")} | (pins & items.keys())
@@ -263,10 +296,13 @@ def normalize_operation(raw, client="unknown", origin="journal"):
     name=re.split(r"[\\/]",str(path).rstrip("\\/"))[-1]
     last=progress.get("updated_at") or raw.get("heartbeat_at") or raw.get("started_at") or raw.get("created_at")
     ts=to_time(last)
+    duration=raw.get("duration_ms")
+    if not isinstance(duration,(int,float)) or not math.isfinite(duration) or duration<0:duration=None
+    def timestamp(value):return value if isinstance(value,str) and to_time(value) is not None else (value if isinstance(value,(int,float)) and math.isfinite(value) else None)
     return {"id":safe_string(oid,80),"client":client,"origin":origin,"operation":safe_string(raw.get("operation"),120),"status":status,"phase":phase,
-            "target":safe_string(name,100),"started_at":raw.get("started_at"),"ended_at":raw.get("ended_at"),
-            "created_at":raw.get("created_at"),"last_progress":last,"age_seconds":max(0,round(time.time()-ts)) if ts else None,
-            "duration_ms":raw.get("duration_ms"),"error":safe_error(raw.get("error")),"cancel_requested":bool(raw.get("cancellation_requested"))}
+            "target":safe_string(name,100),"started_at":timestamp(raw.get("started_at")),"ended_at":timestamp(raw.get("ended_at")),
+            "created_at":timestamp(raw.get("created_at")),"last_progress":timestamp(last),"age_seconds":max(0,round(time.time()-ts)) if ts else None,
+            "duration_ms":duration,"error":safe_error(raw.get("error")),"cancel_requested":bool(raw.get("cancellation_requested"))}
 
 def extract_ops(data):
     if isinstance(data,list): return data
@@ -398,21 +434,28 @@ class Monitor:
                 "connections":conns[:1000],"operations":ops[:150],"metrics":metrics,"journal":journal,"gate":gate,
                 "notes":notes,"clients":rea_clients.summarize(self.config,proc,conns,ops,live,events),"events":events,"unknown_ops":sum(o.get("client","unknown")=="unknown" for o in ops),"sources":{"processes":ps,"network":ns},"history":list(self.history),"refresh_seconds":self.config["refresh_seconds"]}
     def demo_snapshot(self):
-        proc=[{"pid":16720,"ppid":0,"name":"node.exe","role":"Servicio REA","linked":True,"evidence":"Datos simulados","memory_bytes":110*1048576,"cpu_pct":4.2},
-              {"pid":17888,"ppid":16720,"name":"java.exe","role":"Motor","linked":True,"evidence":"Datos simulados","memory_bytes":340*1048576,"cpu_pct":13.6},
-              {"pid":19522,"ppid":16720,"name":"cloudflared.exe","role":"Túnel","linked":True,"evidence":"Datos simulados","memory_bytes":36*1048576,"cpu_pct":1.1},
-              {"pid":20101,"ppid":0,"name":"ssh.exe","role":"Túnel","linked":False,"evidence":"Posible túnel no vinculado","memory_bytes":15*1048576,"cpu_pct":0.1}]
-        conns=[{"pid":19522,"protocol":"TCP","local":"127.0.0.1:60000","remote":"192.0.2.10:443","state":"ESTABLISHED","linked":True,"role":"Túnel","process":"cloudflared.exe"},
-               {"pid":16720,"protocol":"TCP","local":"127.0.0.1:8000","remote":"0.0.0.0:0","state":"LISTENING","linked":True,"role":"Servicio REA","process":"node.exe"}]
-        ops=[{"id":"demo-1","operation":"open_binary","status":"running","phase":"ghidra_initial_analysis","target":"find.exe","age_seconds":31,"duration_ms":None,"error":""},
-             {"id":"demo-2","operation":"list_frida_devices","status":"completed","phase":"completed","target":"","age_seconds":65,"duration_ms":5827,"error":""},
-             {"id":"demo-3","operation":"inspect_desktop_application","status":"interrupted","phase":"interrupted","target":"configes","age_seconds":180,"duration_ms":2145,"error":"worker_job_assignment_failed"}]
-        for p,client in zip(proc,["chatgpt","claude","chatgpt","unknown"]):
-            p["client"]=client
-        proc[1]["proxy_hint"]=True
-        for o,client in zip(ops,["claude","chatgpt","chatgpt"]):o["client"]=client;o["origin"]="demo"
-        for c in conns:c["client"]="chatgpt"
-        return self.pack(proc,conns,ops,{"files":1,"skipped":0,"last_write":now()},{"state":"actividad registrada","source":"Simulación","kind":"inferred","age":None},["MODO DEMO: datos ilustrativos, no corresponden a procesos actualmente activos."],"C# (simulado)","Rust (simulado)",{"status":"daemon simulado","source":"Datos de demostración"},[{"client":"claude","type":"response","tool":"rea_analysis_start","status":"completed","duration_ms":12,"timestamp":now()}])
+        # Synthetic examples only. The demo never probes the host or reads private journals.
+        stamp=now()
+        def proc(pid,ppid,name,role,client,ram,cpu,linked=True,proxy=False):
+            return dict(pid=pid,ppid=ppid,name=name,role=role,client=client,linked=linked,evidence="Datos simulados" if linked else "Posible túnel no vinculado",memory_bytes=ram*1048576,cpu_pct=cpu,proxy_hint=proxy)
+        procs=[proc(16720,0,"node.exe","Servicio REA","chatgpt",110,4.2),
+               proc(16742,16720,"node.exe","Motor","chatgpt",74,2.5),
+               proc(19522,16720,"cloudflared.exe","Túnel","chatgpt",36,1.1),
+               proc(17888,0,"node.exe","Servicio REA","claude",85,1.4,proxy=True),
+               proc(17910,17888,"java.exe","Motor","claude",340,13.6),
+               proc(20101,0,"ssh.exe","Túnel","unknown",15,0.1,linked=False)]
+        conns=[dict(pid=19522,protocol="TCP",local="127.0.0.1:60000",remote="192.0.2.10:443",state="ESTABLISHED",linked=True,role="Túnel",process="cloudflared.exe",client="chatgpt"),
+               dict(pid=16720,protocol="TCP",local="127.0.0.1:49377",remote="0.0.0.0:0",state="LISTENING",linked=True,role="Servicio REA",process="node.exe",client="chatgpt")]
+        ops=[dict(id="demo-1",client="claude",origin="demo",operation="open_binary",status="running",phase="ghidra_initial_analysis",target="sample.exe",age_seconds=31,duration_ms=None,error=""),
+             dict(id="demo-2",client="chatgpt",origin="demo",operation="list_frida_devices",status="completed",phase="completed",target="",age_seconds=65,duration_ms=5827,error=""),
+             dict(id="demo-3",client="chatgpt",origin="demo",operation="inspect_desktop_application",status="interrupted",phase="interrupted",target="sample.exe",age_seconds=180,duration_ms=2145,error="worker_job_assignment_failed")]
+        events=[dict(client="claude",type="response",tool="rea_analysis_start",status="completed",duration_ms=12,timestamp=stamp),
+                dict(client="chatgpt",type="response",tool="rea_analysis_list",status="completed",duration_ms=148,timestamp=stamp),
+                dict(client="claude",type="request",tool="rea_analysis_status",timestamp=stamp)]
+        if not self.history:
+            for i,(cpu,tcp,active) in enumerate(zip([7,9,8,12,14,11,12,19,24,20,18,22],[0,1,1,1,2,2,1,1,2,2,1,1],[0,0,0,1,1,1,0,1,2,1,1,1])):
+                self.history.append(dict(time=(dt.datetime.now(dt.timezone.utc)-dt.timedelta(seconds=(12-i)*5)).isoformat(),cpu=cpu,connections=tcp,operations=active))
+        return self.pack(procs,conns,ops,{"files":2,"skipped":0,"last_write":stamp},{"state":"actividad registrada","source":"Simulación","kind":"inferred","age":None},["MODO DEMO: datos ilustrativos, no corresponden a procesos actualmente activos."],"C# (simulado)","Rust (simulado)",{"status":"daemon simulado","source":"Datos de demostración","pending":0},events)
     def loop(self):
         while not self.stop.is_set():
             try:
@@ -433,7 +476,8 @@ def main():
     parser.add_argument("--config",help="Ruta al archivo de configuración local")
     args=parser.parse_args()
     if not WIN and not args.demo: parser.error("En este sistema solo está disponible --demo.")
-    config=load_config(args.config)
+    try: config=load_config(args.config) if not args.demo or args.config else read_json(ROOT/"config"/"defaults.json",65536)
+    except ValueError as exc:parser.error(str(exc))
     if not args.demo: print("Preparando colectores locales; la primera ejecución puede tardar un momento...",flush=True)
     monitor=Monitor(config,args.demo)
     if args.once:

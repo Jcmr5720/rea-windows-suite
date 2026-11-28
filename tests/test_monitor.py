@@ -29,6 +29,21 @@ class Tests(unittest.TestCase):
             p2=Path(t)/"status.json";p2.write_text('{"gate":{"state":"free"}}')
             cfg["status_file"]=str(p2)
             self.assertEqual(monitor.gate_from(cfg,rows,journal)["kind"],"confirmed")
+    def test_daemon_identity_requires_exact_script(self):
+        expected=r"C:\REA Windows\rea_persistent_daemon.cjs"
+        self.assertEqual(monitor.node_script_identity('"C:\\Program Files\\node.exe" "'+expected+'"',"node.exe",expected),(True,True,""))
+        self.assertEqual(monitor.node_script_identity('node.exe "'+expected+'.bak"',"node.exe",expected),(False,False,""))
+        self.assertEqual(monitor.node_script_identity('node.exe other.js "'+expected+'"',"node.exe",expected),(False,False,""))
+        self.assertEqual(monitor.node_script_identity(r'node.exe "C:\chatgpt\rea_proxy.cjs" claude "C:\chatgpt\config.json"',"node.exe",expected),(False,False,"claude"))
+    def test_invalid_config_and_nonfinite_operation(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"config.json";p.write_text('{"refresh_seconds":null}')
+            with self.assertRaises(ValueError):monitor.load_config(p)
+            p.write_text('{"pinned_rea_pids":["wrong"]}')
+            with self.assertRaises(ValueError):monitor.load_config(p)
+        op=monitor.normalize_operation({"operation":"open_binary","operation_id":"x","duration_ms":float("nan"),"started_at":float("inf")})
+        self.assertIsNone(op["duration_ms"]);self.assertIsNone(op["started_at"])
+        json.dumps(op,allow_nan=False)
     def test_native_manifest(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); names=("ProcessCollector.exe","net_probe.exe")
@@ -43,5 +58,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(s["metrics"]["tunnels"],1)
         self.assertEqual(s["metrics"]["established"],1)
         self.assertEqual(s["metrics"]["active"],1)
+        self.assertGreater(len(s["history"]),1)
+        self.assertEqual({c["id"]:c["processes"] for c in s["clients"]},{"chatgpt":3,"claude":2})
 
 if __name__=="__main__":unittest.main()

@@ -1,0 +1,20 @@
+name: Feature request / Proponer mejora
+description: Suggest a concrete improvement for REA Windows Suite.
+title: '[Feature] '
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Problema
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution / Solución propuesta
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How to verify / Cómo verificar

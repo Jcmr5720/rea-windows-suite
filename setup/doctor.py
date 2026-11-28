@@ -18,7 +18,7 @@ def main():
             ("Daemon ChatGPT",bool(runtime.get("runtime_dir")) and (Path(runtime["runtime_dir"])/"rea_persistent_daemon.cjs").is_file()),
             ("Archivo de autenticación ChatGPT",bool(config.get("clients",{}).get("chatgpt",{}).get("token_file")) and rea_clients.expand(config["clients"]["chatgpt"]["token_file"]).is_file()),
             ("Proxy Claude", (monitor.ROOT/"core"/"transport"/"rea_proxy.cjs").is_file()),
-            ("Rust instalado (opcional)",bool(shutil.which("rustc"))),
+            ("Colector Rust disponible (opcional)","net_probe.exe" in monitor.bundled_collectors() or bool(shutil.which("rustc"))),
             ("Windows",os.name=="nt")]
     for name,ok in checks: print(("[OK] " if ok else "[PENDIENTE] ")+name)
     if os.name=="nt":

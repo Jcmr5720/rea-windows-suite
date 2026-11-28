@@ -48,7 +48,8 @@ def unpack_tool(result):
     if not isinstance(result,dict):return {}
     for item in (result,result.get("structuredContent"),result.get("data"),result.get("result")):
         if isinstance(item,dict) and ("gate" in item or "operations" in item):return item
-    for item in result.get("content",[])[:3]:
+    content=result.get("content")
+    for item in content[:3] if isinstance(content,list) else []:
         if isinstance(item,dict) and item.get("type")=="text":
             try:
                 parsed=json.loads(item.get("text",""))

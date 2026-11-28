@@ -71,6 +71,11 @@ class ClientTests(unittest.TestCase):
             token=root/"local.token";token.write_text("fixture-auth")
             conf=configure.build_config(str(runtime),str(node),str(token),49377)
             self.assertNotIn("fixture-auth",json.dumps(conf))
+            conf["clients"]["chatgpt"]["enabled"]=False
+            conf["clients"]["chatgpt"]["investigation_keys"]=["custom"]
+            updated=configure.build_config(str(runtime),str(node),str(token),49377,old=conf)
+            self.assertFalse(updated["clients"]["chatgpt"]["enabled"])
+            self.assertEqual(updated["clients"]["chatgpt"]["investigation_keys"],["custom"])
             config_path=root/"config.json";configure.atomic_json(config_path,conf)
             dest=root/"claude.json"
             configure.atomic_json(dest,{"mcpServers":{"rea-existing":{"command":"node","args":[]}},"unrelated":True})
