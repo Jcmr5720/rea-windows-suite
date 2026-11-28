@@ -31,9 +31,11 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-          & $csc /nologo /target:exe /out:build/ProcessCollector.exe /r:System.Management.dll /r:System.Web.Extensions.dll apps/dashboard/src/ProcessCollector.cs
+          $source = Join-Path $PWD.Path 'apps\dashboard\src\ProcessCollector.cs'
+          $output = Join-Path $PWD.Path 'build\ProcessCollector.exe'
+          & $csc '/nologo' '/target:exe' "/out:$output" '/r:System.Management.dll' '/r:System.Web.Extensions.dll' $source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $rows = & .\build\ProcessCollector.exe | ConvertFrom-Json
+          $rows = & $output | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or -not $rows) { throw 'Process collector failed' }
       - name: Compile Rust collector
         shell: pwsh
