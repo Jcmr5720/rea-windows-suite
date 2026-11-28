@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "refresh_seconds": 5,
+  "store_dirs": [
+    "%LOCALAPPDATA%\\REA-Windows-Tunnel\\analysis_store\\ops",
+    "%LOCALAPPDATA%\\REA_V2\\analysis_store\\ops",
+    "%LOCALAPPDATA%\\REA-Windows-Suite\\analysis_store\\claude\\ops"
+  ],
+  "status_file": "",
+  "pinned_rea_pids": [],
+  "pinned_tunnel_pids": [],
+  "journal_max_megabytes": 24,
+  "clients": {
+    "chatgpt": {
+      "investigation_keys": [
+        "chatgpt"
+      ],
+      "daemon_port": 49377,
+      "token_file": "",
+      "enabled": true,
+      "adapter_path": "",
+      "adapter_args": []
+    },
+    "claude": {
+      "investigation_keys": [
+        "claude"
+      ],
+      "enabled": true
+    }
+  },
+  "event_dir": "%LOCALAPPDATA%\\REA-Windows-Suite\\events",
+  "runtime": {
+    "mux_path": "",
+    "node_path": "",
+    "runtime_dir": ""
+  },
+  "pinned_client_pids": {
+    "chatgpt": [],
+    "claude": []
+  }
+}

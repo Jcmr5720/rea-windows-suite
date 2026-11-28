@@ -1,0 +1,50 @@
+name: REA Suite checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Python unit/integration
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = 'apps/dashboard'
+          python -m unittest discover -s tests -v
+      - name: Node transport and dashboard
+        run: node --test --test-concurrency=1 tests/proxy.test.cjs tests/dashboard.test.cjs
+      - name: Compile and smoke-test C# collector
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:exe /out:build/ProcessCollector.exe /r:System.Management.dll /r:System.Web.Extensions.dll apps/dashboard/src/ProcessCollector.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rows = & .\build\ProcessCollector.exe | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $rows) { throw 'Process collector failed' }
+      - name: Compile Rust collector
+        shell: pwsh
+        run: |
+          rustc --edition=2021 -O apps/dashboard/src/net_probe.rs -o build/net_probe.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\build\net_probe.exe | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build portable package
+        run: python scripts/build_portable.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REA-Windows-Suite-Portable
+          path: dist/*.zip
