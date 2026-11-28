@@ -10,7 +10,7 @@ Este repositorio contiene la aplicación de supervisión y los adaptadores de in
 
 ## Comenzar en Windows
 
-Requisitos: Windows 10/11, Python 3.9+, Node.js 20+ para los proxies, la instalación REA existente. Rust y el compilador C# de .NET Framework son opcionales para los colectores; si no están disponibles, se emplean respaldos nativos de Windows.
+Requisitos: Windows 10/11, Python 3.9+, Node.js 20+ para los proxies, la instalación REA existente. El artefacto portable de CI incluye los dos colectores Windows precompilados y un manifiesto SHA-256; no requiere instalar compiladores. Si usas el código fuente, Rust y el compilador C# de .NET Framework son opcionales: existen respaldos nativos de Windows.
 
 1. Descarga el código de este repositorio o el artefacto portable de CI y extrae una carpeta estable.
 2. Ejecuta **CONFIGURAR.cmd**. Indica la carpeta que contiene `rea_mcp_mux.cjs` y la ruta de Node.js. Si la carpeta contiene el archivo de autenticación del daemon, el asistente guarda únicamente su **ruta local**, no su contenido.
@@ -73,4 +73,4 @@ node --test --test-concurrency=1 tests/proxy.test.cjs tests/dashboard.test.cjs
 python scripts/build_portable.py
 ```
 
-Consulta [arquitectura](docs/ARCHITECTURE.md) y [seguridad](docs/SECURITY.md). El flujo de CI compila los colectores en Windows y genera el ZIP portable. Las herramientas de ingeniería inversa, sus versiones y su compatibilidad dependen del runtime instalado.
+Consulta [arquitectura](docs/ARCHITECTURE.md) y [seguridad](docs/SECURITY.md). El flujo de CI compila y prueba los colectores en Windows, los incluye en el ZIP portable y comprueba sus sumas de integridad. Las herramientas de ingeniería inversa, sus versiones y su compatibilidad dependen del runtime instalado.

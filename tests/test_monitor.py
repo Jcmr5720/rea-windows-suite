@@ -1,4 +1,5 @@
 import json
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,14 @@ class Tests(unittest.TestCase):
             p2=Path(t)/"status.json";p2.write_text('{"gate":{"state":"free"}}')
             cfg["status_file"]=str(p2)
             self.assertEqual(monitor.gate_from(cfg,rows,journal)["kind"],"confirmed")
+    def test_native_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); names=("ProcessCollector.exe","net_probe.exe")
+            for n in names:(root/n).write_bytes(b"MZ"+n.encode())
+            (root/"manifest.json").write_text(json.dumps({n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in names}))
+            self.assertEqual(set(monitor.bundled_collectors(root)),set(names))
+            (root/names[0]).write_bytes(b"modified")
+            self.assertEqual(set(monitor.bundled_collectors(root)),{names[1]})
     def test_demo(self):
         s=monitor.Monitor(monitor.load_config(),True).snapshot()
         self.assertEqual(s["mode"],"demo")

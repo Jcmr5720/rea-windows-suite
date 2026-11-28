@@ -2,6 +2,7 @@
 import argparse
 import datetime as dt
 import http.server
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -85,6 +86,26 @@ def load_config(config_path=None):
     defaults["journal_max_megabytes"] = min(100,max(1,int(defaults["journal_max_megabytes"])))
     return defaults
 
+def bundled_collectors(root=None):
+    """Verify the exact files listed in the CI portable bundle manifest."""
+    root=Path(root) if root else BASE/"bin"
+    verified={}
+    try: manifest=read_json(root/"manifest.json",65536)
+    except (OSError,ValueError):return verified
+    if not isinstance(manifest,dict):return verified
+    for name in ("ProcessCollector.exe","net_probe.exe"):
+        expected=manifest.get(name)
+        if not isinstance(expected,str) or not re.fullmatch(r"[0-9a-f]{64}",expected):continue
+        path=root/name
+        try:
+            if not path.is_file() or path.stat().st_size>50*1024*1024:continue
+            h=hashlib.sha256()
+            with path.open("rb") as f:
+                for block in iter(lambda:f.read(1024*1024),b""):h.update(block)
+            if h.hexdigest()==expected:verified[name]=path
+        except OSError:continue
+    return verified
+
 class Collectors:
     def __init__(self,config=None):
         self.expected_daemon=str(Path(config["runtime"]["runtime_dir"])/"rea_persistent_daemon.cjs") if config and config.get("runtime",{}).get("runtime_dir") else ""
@@ -92,6 +113,13 @@ class Collectors:
         self.rust = None
         self.notes = []
         if not WIN: return
+        bundled=bundled_collectors()
+        self.exe=bundled.get("ProcessCollector.exe")
+        self.rust=bundled.get("net_probe.exe")
+        if self.exe and self.rust:
+            return
+        if (BASE/"bin"/"manifest.json").exists():
+            self.notes.append("El paquete nativo está incompleto o no pasó la comprobación de integridad; se usarán respaldos.")
         build = Path(os.environ.get("LOCALAPPDATA",str(BASE))) / "REA-Monitor" / "build"
         try:
             build.mkdir(parents=True, exist_ok=True)
@@ -103,9 +131,9 @@ class Collectors:
         frameworks = Path(os.environ.get("WINDIR",r"C:\Windows")) / "Microsoft.NET"
         try:
             csc = next((p for p in [frameworks/"Framework64"/"v4.0.30319"/"csc.exe", frameworks/"Framework"/"v4.0.30319"/"csc.exe"] if p.exists()),None)
-            if csc and (not dest.exists() or dest.stat().st_mtime < src.stat().st_mtime):
+            if not self.exe and csc and (not dest.exists() or dest.stat().st_mtime < src.stat().st_mtime):
                 run([csc,"/nologo","/target:exe","/out:"+str(dest),"/r:System.Management.dll","/r:System.Web.Extensions.dll",src],45)
-            if csc and dest.exists(): self.exe = dest
+            if not self.exe and csc and dest.exists(): self.exe = dest
         except (OSError,RuntimeError,subprocess.TimeoutExpired):
             self.notes.append("No se compiló el colector C#; respaldo PowerShell.")
         rustc = shutil.which("rustc")
@@ -115,9 +143,9 @@ class Collectors:
         src = BASE/"src"/"net_probe.rs"
         dest = build/"net_probe.exe"
         try:
-            if rustc and (not dest.exists() or dest.stat().st_mtime < src.stat().st_mtime):
+            if not self.rust and rustc and (not dest.exists() or dest.stat().st_mtime < src.stat().st_mtime):
                 run([rustc,"--edition=2021","-O",src,"-o",dest],60)
-            if rustc and dest.exists(): self.rust = dest
+            if not self.rust and rustc and dest.exists(): self.rust = dest
         except (OSError,RuntimeError,subprocess.TimeoutExpired):
             self.notes.append("Rust no se pudo compilar; respaldo netstat en Python.")
         if not self.rust:

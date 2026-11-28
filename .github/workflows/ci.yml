@@ -45,7 +45,14 @@ jobs:
           & .\build\net_probe.exe | Out-Null
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build portable package
-        run: python scripts/build_portable.py
+        run: python scripts/build_portable.py --include-native
+      - name: Verify portable native payload
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem dist/*.zip | Select-Object -First 1
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath build/portable-check
+          $env:PYTHONPATH = 'build/portable-check/REA-Windows-Suite/apps/dashboard'
+          python -c "import monitor; c=monitor.bundled_collectors(); assert len(c)==2, c"
       - uses: actions/upload-artifact@v4
         with:
           name: REA-Windows-Suite-Portable

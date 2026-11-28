@@ -27,4 +27,4 @@ La actividad MCP proviene exclusivamente de proxies que observan ese transporte.
 ## Límites
 No se captura ancho de banda real, no se garantiza persistencia del motor ni se certifica el runtime privado. Si se pierde el estado de Ghidra, el dashboard lo registra únicamente si el runtime lo reporta. No se intenta reparar ni detener el motor desde el monitor.
 
-El primer lanzamiento compila colectores de forma local cuando existen compiladores; si fallan, utiliza PowerShell/WMI y netstat. Se leen solo archivos de diarios recientes con límites de tamaño y caché. No hay dependencias externas del panel.
+El portable de CI incorpora colectores nativos con manifiesto de integridad SHA-256. Desde fuentes, el primer lanzamiento compila colectores de forma local cuando existen compiladores; si fallan, utiliza PowerShell/WMI y netstat. Se leen solo archivos de diarios recientes con límites de tamaño y caché. No hay dependencias externas del panel.
