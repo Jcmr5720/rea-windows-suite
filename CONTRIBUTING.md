@@ -18,3 +18,5 @@ For screenshot changes, install the optional development tools `playwright` and 
 **Privacy:** never commit tokens, private runtime binaries, full user paths, real logs, or MCP request/response contents. See [security](SECURITY.md).
 
 Please do not use fake stars, downloads, reviews or synthetic benchmarks to promote the project.
+
+Maintainers can publish a permanent portable release by running **Publish verified portable release** from GitHub Actions on `main`, with the successful CI run ID and its matching version. The workflow verifies the artifact, publishes a SHA-256 checksum, and never overwrites an existing release.

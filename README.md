@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/MCP-ChatGPT%20%2B%20Claude-6A5ACD" alt="MCP ChatGPT + Claude">
   <img src="https://img.shields.io/badge/design-local%20%26%20read--only-2F855A" alt="Local read-only design">
 </p>
-<p align="center"><a href="#comenzar-en-windows">Instalación</a> · <a href="#capturas-del-dashboard">Capturas</a> · <a href="https://github.com/Jcmr5720/rea-windows-suite/actions/workflows/ci.yml">Descargar portable</a> · <a href="CONTRIBUTING.md">Colaborar</a> · <a href="#english-overview">English</a></p>
+<p align="center"><a href="#comenzar-en-windows">Instalación</a> · <a href="#capturas-del-dashboard">Capturas</a> · <a href="https://github.com/Jcmr5720/rea-windows-suite/releases">Descargar portable</a> · <a href="CONTRIBUTING.md">Colaborar</a> · <a href="#english-overview">English</a></p>
 
 **REA Windows Suite** es un centro de observabilidad local para instalaciones autorizadas de REA Windows V2. Reúne procesos, túneles, conexiones MCP, actividad de ChatGPT y Claude, investigaciones asíncronas y el Resource Gate en un único panel. No requiere publicar el motor ni exponer el dashboard a Internet.
 
@@ -46,7 +46,7 @@ Se abre un dashboard local con datos simulados. No requiere Node.js, compiladore
 
 ## Comenzar en Windows
 
-[**Descargar el último portable de CI**](https://github.com/Jcmr5720/rea-windows-suite/actions/workflows/ci.yml): abre la ejecución exitosa más reciente y descarga `REA-Windows-Suite-Portable` en Artifacts (puede requerir iniciar sesión en GitHub). El ZIP incluye el paquete de la suite.
+[**Descargar una versión portable**](https://github.com/Jcmr5720/rea-windows-suite/releases). También puedes obtener la compilación más reciente en [GitHub Actions](https://github.com/Jcmr5720/rea-windows-suite/actions/workflows/ci.yml): abre una ejecución exitosa y descarga `REA-Windows-Suite-Portable` en Artifacts (puede requerir iniciar sesión en GitHub). El ZIP incluye el paquete de la suite.
 
 Requisitos: Windows 10/11, Python 3.9+, Node.js 20+ para los proxies, la instalación REA existente. El artefacto portable de CI incluye los dos colectores Windows precompilados y un manifiesto SHA-256; no requiere instalar compiladores. Si usas el código fuente, Rust y el compilador C# de .NET Framework son opcionales: existen respaldos nativos de Windows.
 

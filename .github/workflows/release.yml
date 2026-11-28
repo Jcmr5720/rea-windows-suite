@@ -1,0 +1,79 @@
+name: Publish verified portable release
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful REA Suite checks run ID (main branch)
+        required: true
+        type: string
+      version:
+        description: Version in that run (for example 0.1.1)
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.ci_run_id }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Verify successful main branch CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha,headBranch,conclusion,event,workflowName > run.json
+          jq -e '.conclusion == "success" and .headBranch == "main" and .event == "push" and .workflowName == "REA Suite checks"' run.json
+          sha=$(jq -r '.headSha' run.json)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "RELEASE_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Download and verify portable payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name REA-Windows-Suite-Portable --dir release-build
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          version=os.environ['VERSION']
+          path=pathlib.Path('release-build')/f'REA-Windows-Suite-{version}-Portable.zip'
+          with zipfile.ZipFile(path) as z:
+              assert z.testzip() is None
+              assert z.read('REA-Windows-Suite/VERSION').decode().strip()==version
+              prefix='REA-Windows-Suite/apps/dashboard/bin/'
+              manifest=json.loads(z.read(prefix+'manifest.json'))
+              assert set(manifest)=={'ProcessCollector.exe','net_probe.exe'}
+              for name, sha in manifest.items():
+                  payload=z.read(prefix+name)
+                  assert payload.startswith(b'MZ') and hashlib.sha256(payload).hexdigest()==sha
+          path.with_suffix('.zip.sha256').write_text(hashlib.sha256(path.read_bytes()).hexdigest()+'  '+path.name+'\n')
+          PY
+      - name: Publish permanent release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          zip="release-build/REA-Windows-Suite-$VERSION-Portable.zip"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite.' >&2; exit 1
+          fi
+          cat > release-notes.md <<EOF_NOTES
+          REA Windows Suite: local-first MCP observability for ChatGPT and Claude.
+
+          **Windows portable:** download the ZIP below and extract it. Run \`DEMO.cmd\` to explore the dashboard without REA; run \`CONFIGURAR.cmd\` and \`INICIAR.cmd\` with your authorized existing runtime for live monitoring.
+
+          Includes the Windows-native C# and Rust collectors, screenshots and documentation. Check the SHA-256 file to verify the download.
+
+          **Validation:** [Successful Windows CI](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID). See [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_SHA/CHANGELOG.md) for details.
+
+          Early-stage software. The private REA runtime, credentials and personal tunnels are not distributed.
+          EOF_NOTES
+          gh release create "$tag" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "REA Windows Suite $tag" --notes-file release-notes.md --latest
