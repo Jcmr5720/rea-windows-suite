@@ -4,8 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const MAX_FRAME = 8 * 1024 * 1024, MAX_EVENTS = 4 * 1024 * 1024;
+const MAX_FRAME = 8 * 1024 * 1024, MAX_EVENTS = 4 * 1024 * 1024, MAX_CATALOG_BYTES = 32 * 1024 * 1024;
 const NAME = /^[A-Za-z][A-Za-z0-9_.:/-]{0,100}$/;
 const OP_ID = /^[a-f0-9-]{16,64}$/i;
 const validName = v => typeof v === 'string' && NAME.test(v) ? v : null;
@@ -66,11 +67,19 @@ function operationId(msg) {
 }
 function createTracker(client, write, clock=()=>Date.now()) {
   const pending=new Map();
+  const catalogNames=new Set();
+  let catalogPages=0, catalogBytes=0, catalogIncomplete=false, protocolVersion=null;
   const key=id=>typeof id+':'+JSON.stringify(id);
   const record=event=>write({v:1,client,timestamp:new Date(clock()).toISOString(),...event});
   return {
     request(msg) {
-      if(!msg || msg.method!=='tools/call' || !Object.hasOwn(msg,'id'))return;
+      if(!msg || !Object.hasOwn(msg,'id'))return;
+      if(msg.method==='initialize') { pending.set(key(msg.id),{kind:'initialize'}); return; }
+      if(msg.method==='tools/list') {
+        if(msg.params?.cursor==null) { catalogNames.clear(); catalogPages=0; catalogBytes=0; catalogIncomplete=false; }
+        pending.set(key(msg.id),{kind:'catalog'}); return;
+      }
+      if(msg.method!=='tools/call')return;
       const tool=validName(msg.params?.name); if(!tool)return;
       const k=key(msg.id);
       if(pending.size>=2048)pending.delete(pending.keys().next().value);
@@ -82,6 +91,33 @@ function createTracker(client, write, clock=()=>Date.now()) {
       if(!msg || !Object.hasOwn(msg,'id') || msg.method)return;
       const k=key(msg.id), req=pending.get(k); if(!req)return;
       pending.delete(k);
+      if(req.kind==='initialize') {
+        const value=msg.result?.protocolVersion;
+        protocolVersion=typeof value==='string'&&value.length<=40?value:null;
+        record({type:'protocol',protocol_version:protocolVersion});
+        return;
+      }
+      if(req.kind==='catalog') {
+        const tools=msg.result?.tools;
+        if(!Array.isArray(tools)) catalogIncomplete=true;
+        else {
+          catalogPages++;
+          for(const item of tools) {
+            if(typeof item?.name!=='string'||!NAME.test(item.name)) { catalogIncomplete=true; continue; }
+            if(catalogBytes>MAX_CATALOG_BYTES) { catalogIncomplete=true; continue; }
+            if(catalogNames.has(item.name)) { catalogIncomplete=true; continue; }
+            catalogNames.add(item.name);catalogBytes+=Buffer.byteLength(item.name,'utf8');
+            if(catalogBytes>MAX_CATALOG_BYTES) { catalogIncomplete=true; catalogNames.clear(); break; }
+          }
+        }
+        if(!msg.result?.nextCursor) {
+          const names=[...catalogNames].sort();
+          record({type:'catalog',catalog_tools:names.length,catalog_sha256:crypto.createHash('sha256').update(names.join('\n')).digest('hex'),
+            catalog_pages:catalogPages,catalog_complete:!catalogIncomplete,protocol_version:protocolVersion});
+          catalogNames.clear(); catalogPages=0; catalogBytes=0; catalogIncomplete=false;
+        }
+        return;
+      }
       record({type:'response',tool:req.tool,operation:req.operation,status:resultStatus(msg),duration_ms:Math.max(0,clock()-req.at),operation_id:operationId(msg)});
     },
     record
@@ -89,7 +125,7 @@ function createTracker(client, write, clock=()=>Date.now()) {
 }
 function main() {
   const [client, configPath]=process.argv.slice(2);
-  if(!['claude','chatgpt'].includes(client) || !configPath) { console.error('Usage: node rea_proxy.cjs <claude|chatgpt> <config.json>');process.exitCode=2;return; }
+  if(!['claude','chatgpt','codex'].includes(client) || !configPath) { console.error('Usage: node rea_proxy.cjs <claude|chatgpt|codex> <config.json>');process.exitCode=2;return; }
   const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
   const runtime=config.runtime || {};
   if(!runtime.mux_path || !runtime.node_path || !path.isAbsolute(runtime.mux_path) || !path.isAbsolute(runtime.node_path))throw Error('Runtime paths required');
@@ -111,8 +147,21 @@ function main() {
   }
   const tracker=createTracker(client,write);
   let script=runtime.mux_path, args=[], env={...process.env};
-  if(client==='claude') {
-    Object.assign(env,{REA_ENGINE_LABEL:'claude',REA_INVESTIGATION_KEY:'claude',REA_ANALYSIS_STORE_DIR:path.join(base,'analysis_store','claude')});
+  if(runtime.java_home) {
+    if(!path.isAbsolute(runtime.java_home))throw Error('Invalid Java home');
+    const javaDir=path.join(runtime.java_home,'bin');
+    const javaExe=path.join(javaDir,process.platform==='win32'?'java.exe':'java');
+    if(!fs.existsSync(javaExe))throw Error('Java runtime unavailable');
+    env.JAVA_HOME=runtime.java_home;
+    env.PATH=javaDir+path.delimiter+(env.PATH||'');
+  }
+  if(runtime.ghidra_home) {
+    if(!path.isAbsolute(runtime.ghidra_home)||!fs.existsSync(path.join(runtime.ghidra_home,'Ghidra','application.properties')))
+      throw Error('Ghidra installation unavailable');
+    env.GHIDRA_INSTALL_DIR=runtime.ghidra_home;
+  }
+  if(client!=='chatgpt') {
+    Object.assign(env,{REA_ENGINE_LABEL:client,REA_INVESTIGATION_KEY:client,REA_ANALYSIS_STORE_DIR:path.join(base,'analysis_store',client)});
   } else {
     // The user's existing stdio client adapter must already forward to its
     // persistent authenticated daemon. Never start a second ChatGPT engine.

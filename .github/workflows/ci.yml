@@ -26,6 +26,13 @@ jobs:
           python -m unittest discover -s tests -v
       - name: Node transport and dashboard
         run: node --test --test-concurrency=1 tests/proxy.test.cjs tests/dashboard.test.cjs
+      - name: Validate optional tool installer syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD.Path 'setup\install_toolchain.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
       - name: Compile and smoke-test C# collector
         shell: pwsh
         run: |

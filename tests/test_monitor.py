@@ -14,6 +14,13 @@ class Tests(unittest.TestCase):
         out=monitor.classify(rows,{})
         self.assertTrue(next(p for p in out if p["pid"]==12)["linked"])
         self.assertFalse(next(p for p in out if p["pid"]==13)["linked"])
+    def test_orphan_worker_candidate_is_only_observed(self):
+        rows=[dict(pid=10,ppid=0,name="node.exe",rea_hint=True,client_hint="chatgpt"),
+              dict(pid=11,ppid=10,name="node.exe",rea_hint=True,worker_hint=True),
+              dict(pid=12,ppid=99,name="java.exe",rea_hint=True,worker_hint=True)]
+        out=monitor.classify(rows,{})
+        self.assertFalse(next(p for p in out if p["pid"]==11)["orphan_candidate"])
+        self.assertTrue(next(p for p in out if p["pid"]==12)["orphan_candidate"])
     def test_journal_and_gate(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/"ops.json"
@@ -26,6 +33,8 @@ class Tests(unittest.TestCase):
             gate=monitor.gate_from(cfg,rows,journal)
             self.assertEqual(gate["state"],"retención registrada")
             self.assertEqual(gate["kind"],"inferred")
+            self.assertEqual(monitor.safe_error("worker_job_assignment_timeout"),"worker_job_assignment_timeout")
+            self.assertEqual(monitor.safe_error("worker_job_cleanup_unconfirmed"),"worker_job_cleanup_unconfirmed")
             p2=Path(t)/"status.json";p2.write_text('{"gate":{"state":"free"}}')
             cfg["status_file"]=str(p2)
             self.assertEqual(monitor.gate_from(cfg,rows,journal)["kind"],"confirmed")
@@ -41,6 +50,10 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):monitor.load_config(p)
             p.write_text('{"pinned_rea_pids":["wrong"]}')
             with self.assertRaises(ValueError):monitor.load_config(p)
+            p.write_text('{"schema_version":1,"clients":{"chatgpt":{"enabled":false},"claude":{"enabled":true}}}')
+            old=monitor.load_config(p)
+            self.assertIn("codex",old["clients"])
+            self.assertFalse(old["clients"]["chatgpt"]["enabled"])
         op=monitor.normalize_operation({"operation":"open_binary","operation_id":"x","duration_ms":float("nan"),"started_at":float("inf")})
         self.assertIsNone(op["duration_ms"]);self.assertIsNone(op["started_at"])
         json.dumps(op,allow_nan=False)
@@ -59,6 +72,6 @@ class Tests(unittest.TestCase):
         self.assertEqual(s["metrics"]["established"],1)
         self.assertEqual(s["metrics"]["active"],1)
         self.assertGreater(len(s["history"]),1)
-        self.assertEqual({c["id"]:c["processes"] for c in s["clients"]},{"chatgpt":3,"claude":2})
+        self.assertEqual({c["id"]:c["processes"] for c in s["clients"]},{"chatgpt":3,"claude":2,"codex":0})
 
 if __name__=="__main__":unittest.main()

@@ -1,10 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "refresh_seconds": 5,
   "store_dirs": [
     "%LOCALAPPDATA%\\REA-Windows-Tunnel\\analysis_store\\ops",
     "%LOCALAPPDATA%\\REA_V2\\analysis_store\\ops",
-    "%LOCALAPPDATA%\\REA-Windows-Suite\\analysis_store\\claude\\ops"
+    "%LOCALAPPDATA%\\REA-Windows-Suite\\analysis_store\\claude\\ops",
+    "%LOCALAPPDATA%\\REA-Windows-Suite\\analysis_store\\codex\\ops"
   ],
   "status_file": "",
   "pinned_rea_pids": [],
@@ -26,16 +27,25 @@
         "claude"
       ],
       "enabled": true
+    },
+    "codex": {
+      "investigation_keys": [
+        "codex"
+      ],
+      "enabled": true
     }
   },
   "event_dir": "%LOCALAPPDATA%\\REA-Windows-Suite\\events",
   "runtime": {
     "mux_path": "",
     "node_path": "",
-    "runtime_dir": ""
+    "runtime_dir": "",
+    "java_home": "",
+    "ghidra_home": ""
   },
   "pinned_client_pids": {
     "chatgpt": [],
-    "claude": []
+    "claude": [],
+    "codex": []
   }
 }

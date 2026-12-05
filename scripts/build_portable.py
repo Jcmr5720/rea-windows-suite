@@ -5,7 +5,7 @@ import hashlib
 import json
 from zipfile import ZipFile,ZIP_DEFLATED
 ROOT=Path(__file__).resolve().parents[1]
-SELECTED=("README.md","VERSION","INICIAR.cmd","CONFIGURAR.cmd","DEMO.cmd","DOCTOR.cmd","apps/dashboard/dashboard.html","apps/dashboard/monitor.py","apps/dashboard/rea_clients.py","apps/dashboard/src/ProcessCollector.cs","apps/dashboard/src/net_probe.rs","config/defaults.json","core/transport/rea_proxy.cjs","setup/configure.py","setup/doctor.py","docs/ARCHITECTURE.md","docs/SECURITY.md","docs/images/rea-windows-suite.svg","docs/images/dashboard-overview.jpg","docs/images/dashboard-operations.jpg","docs/images/dashboard-mcp.jpg","CHANGELOG.md","SECURITY.md","CONTRIBUTING.md","scripts/capture_demo.py")
+SELECTED=("README.md","VERSION","INICIAR.cmd","CONFIGURAR.cmd","DEMO.cmd","DOCTOR.cmd","apps/dashboard/dashboard.html","apps/dashboard/monitor.py","apps/dashboard/rea_clients.py","apps/dashboard/src/ProcessCollector.cs","apps/dashboard/src/net_probe.rs","config/defaults.json","core/transport/rea_proxy.cjs","setup/configure.py","setup/doctor.py","setup/runtime_support.py","setup/update.py","setup/store_backup.py","setup/install_toolchain.ps1","docs/ARCHITECTURE.md","docs/RECOVERY.md","docs/SECURITY.md","docs/THIRD_PARTY.md","docs/images/rea-windows-suite.svg","docs/images/dashboard-overview.jpg","docs/images/dashboard-operations.jpg","docs/images/dashboard-mcp.jpg","CHANGELOG.md","SECURITY.md","CONTRIBUTING.md","scripts/capture_demo.py")
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("--include-native",action="store_true");args=parser.parse_args()
     dest=ROOT/"dist"/("REA-Windows-Suite-"+(ROOT/"VERSION").read_text().strip()+"-Portable.zip")

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 — MCP catalog, runtime setup, and safe recovery
+
+- Observed paginated MCP `tools/list` dynamically for ChatGPT, Claude and Codex; records only total, completion state, protocol version and catalog digest, without a hard-coded expected tool count.
+- Added Codex stdio proxy attribution, separate investigation key/store defaults and a generated TOML entry that does not overwrite Codex configuration.
+- Passed an explicitly selected JDK/Ghidra environment to newly started MCP child processes. Added read-only Java 25/Ghidra 12.2+ detection and an opt-in installer for Temurin 25 and checksum-verified Ghidra 12.2.
+- Added Windows portable update staging, archive/path/native-manifest verification, a retained rollback folder, and a content-verified analysis-store backup/restore utility.
+- Preserved the existing AppData configuration, credentials paths, tunnels and analysis stores; diagnostics and the dashboard never restart services or terminate workers.
+- Added timeout and cleanup-unconfirmed status recognition, catalog privacy coverage, clean-install/update/rollback and store integrity regression tests.
+- Added a non-terminating orphan-worker candidate signal and an active Java executable-path check to expose stale JDK 21 processes after JDK 25 is configured.
+- The private REA daemon/mux/worker implementation is not in this public repository; runtime-level worker lifecycle fixes remain owned by the authorized REA runtime.
+
 ## 0.1.1 — Reliability and visual documentation
 
 - Hardened daemon and MCP client attribution by checking script identity instead of arbitrary substrings.

@@ -8,7 +8,7 @@ import socket
 import time
 import uuid
 
-CLIENTS=("chatgpt","claude")
+CLIENTS=("chatgpt","claude","codex")
 DAEMON_PORT=49377
 MCP_PROTOCOL="2026-07-28"
 MAX_REPLY=2*1024*1024
@@ -106,7 +106,7 @@ def read_events(config, limit=150):
             for raw in lines:
                 try:
                     x=json.loads(raw)
-                    if not isinstance(x,dict) or x.get("client") not in CLIENTS or x.get("type") not in ("request","response","session_start","session_end"):continue
+                    if not isinstance(x,dict) or x.get("client") not in CLIENTS or x.get("type") not in ("request","response","session_start","session_end","catalog","protocol"):continue
                     tool=x.get("tool")
                     event={"client":x["client"],"type":x["type"],"tool":tool if isinstance(tool,str) and SAFE_TOOL.fullmatch(tool) else None,
                            "timestamp":str(x.get("timestamp",""))[:40],"status":x.get("status") if x.get("status") in ("completed","error") else None}
@@ -114,6 +114,15 @@ def read_events(config, limit=150):
                         v=x.get(field)
                         if isinstance(v,int) and 0<=v<2**53:event[field]=v
                     if SAFE_OPERATION_ID.fullmatch(str(x.get("operation_id") or "")):event["operation_id"]=x["operation_id"]
+                    if x.get("type")=="catalog":
+                        count=x.get("catalog_tools"); pages=x.get("catalog_pages"); digest=x.get("catalog_sha256")
+                        if isinstance(count,int) and 0<=count<2**53 and isinstance(pages,int) and 0<=pages<2**53 and re.fullmatch(r"[a-f0-9]{64}",str(digest or "")):
+                            event.update(catalog_tools=count,catalog_pages=pages,catalog_sha256=digest,catalog_complete=x.get("catalog_complete") is True)
+                            version=x.get("protocol_version")
+                            if isinstance(version,str) and re.fullmatch(r"[0-9A-Za-z_.-]{1,40}",version):event["protocol_version"]=version
+                    if x.get("type")=="protocol":
+                        version=x.get("protocol_version")
+                        if isinstance(version,str) and re.fullmatch(r"[0-9A-Za-z_.-]{1,40}",version):event["protocol_version"]=version
                     events.append(event)
                 except (ValueError,AttributeError,TypeError):continue
         except OSError:continue
@@ -131,14 +140,18 @@ def summarize(config,processes,connections,operations,live,events):
         if client=="chatgpt":
             st=live.get("status","no verificado");source=live.get("source","Observación local");pending=live.get("pending")
         else:
-            # A live proxy is a verified local stdio connection, not proof of a remote Claude chat.
+            # A live proxy is local stdio evidence, not proof of a remote conversation.
             session=any(p.get("proxy_hint") for p in ps)
             st="stdio observado" if session else "procesos detectados" if ps else "no verificado"
             source="Proxy local etiquetado" if session else "Observación de procesos y diarios";pending=None
         if not config_client.get("enabled",True):st="deshabilitado"
-        result.append({"id":client,"name":"ChatGPT" if client=="chatgpt" else "Claude","state":st,"source":source,"pending":pending,
+        catalog=next((x for x in ev if x.get("type")=="catalog"),{})
+        protocol=next((x.get("protocol_version") for x in ev if x.get("type")=="protocol"),None) or catalog.get("protocol_version")
+        result.append({"id":client,"name":{"chatgpt":"ChatGPT","claude":"Claude","codex":"Codex"}[client],"state":st,"source":source,"pending":pending,
                        "processes":len(ps),"tunnels":sum(p["role"]=="Túnel" for p in ps),"connections":sum(c["pid"] in pid_set and c["state"]=="ESTABLISHED" for c in connections),
                        "active":sum(x.get("status") in ("running","queued") for x in ops),"failed":sum(x.get("status") in ("failed","interrupted") for x in ops),
                        "cpu_pct":min(100,round(sum(cpu),2)) if cpu else None,"memory_mb":round(sum(memory)/1048576,1) if memory else None,
-                       "events":len(ev),"last_tool":next((x["tool"] for x in ev if x.get("tool")),None)})
+                       "events":len(ev),"last_tool":next((x["tool"] for x in ev if x.get("tool")),None),
+                       "catalog_tools":catalog.get("catalog_tools"),"catalog_complete":catalog.get("catalog_complete"),
+                       "catalog_digest":catalog.get("catalog_sha256"),"protocol_version":protocol})
     return result

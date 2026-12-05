@@ -23,7 +23,8 @@ BASE = Path(__file__).resolve().parent
 ROOT = BASE.parents[1]
 WIN = os.name == "nt"
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-KNOWN_ERRORS = ("worker_job_assignment_failed", "rea_tools/call_timeout", "evidence_integrity_mismatch",
+KNOWN_ERRORS = ("worker_job_assignment_failed", "worker_job_assignment_timeout", "worker_job_cleanup_unconfirmed",
+                "rea_tools/call_timeout", "evidence_integrity_mismatch",
                 "target_unavailable", "invalid_request", "capability_unavailable")
 TUNNEL_NAMES = ("cloudflared","ngrok","ssh.exe","frpc","chisel","tailscale","inlets","bore.exe","localtunnel")
 REA_MARKERS = ("rea_mcp_mux","rea_chatgpt","rea_worker","rea_analysis_manager","rea_reconcile_worker",
@@ -81,7 +82,15 @@ def load_config(config_path=None):
     try:
         custom=read_json(path,65536)
         if not isinstance(custom,dict): raise ValueError("invalid_config")
-        defaults.update(custom)
+        for key,value in custom.items():
+            if key in ("runtime","clients","pinned_client_pids") and isinstance(value,dict):
+                section=dict(defaults.get(key,{}))
+                for name,item in value.items():
+                    if isinstance(item,dict) and isinstance(section.get(name),dict):
+                        merged=dict(section[name]);merged.update(item);section[name]=merged
+                    else:section[name]=item
+                defaults[key]=section
+            else:defaults[key]=value
     except FileNotFoundError: pass
     except (OSError,ValueError) as exc: raise ValueError("No se pudo cargar config.json") from exc
     # Validate the shape once so bad edits fail explicitly instead of leaving a stale dashboard.
@@ -90,9 +99,23 @@ def load_config(config_path=None):
     if any(not isinstance(p,str) for p in defaults["store_dirs"]):raise ValueError("Configuración inválida: store_dirs")
     for key in ("runtime","clients","pinned_client_pids"):
         if not isinstance(defaults.get(key,{}),dict):raise ValueError("Configuración inválida: "+key)
+    if type(defaults.get("schema_version",1)) is not int or not 1<=defaults["schema_version"]<=2:
+        raise ValueError("Versión de configuración no compatible; actualiza la suite antes de editarla.")
+    for key in ("status_file","event_dir"):
+        if not isinstance(defaults.get(key,""),str):raise ValueError("Configuración inválida: "+key)
+    if any(not isinstance(defaults["runtime"].get(key,""),str) for key in ("runtime_dir","mux_path","node_path","java_home","ghidra_home")):
+        raise ValueError("Configuración inválida: runtime")
     for client in rea_clients.CLIENTS:
         entry=defaults.get("clients",{}).get(client,{})
-        if not isinstance(entry,dict) or not isinstance(entry.get("investigation_keys",[]),list):raise ValueError("Configuración inválida: clients")
+        if not isinstance(entry,dict) or not isinstance(entry.get("investigation_keys",[]),list) or any(not isinstance(v,str) for v in entry.get("investigation_keys",[])):
+            raise ValueError("Configuración inválida: clients")
+        if "enabled" in entry and not isinstance(entry["enabled"],bool):raise ValueError("Configuración inválida: clients")
+        for field in ("token_file","adapter_path"):
+            if field in entry and not isinstance(entry[field],str):raise ValueError("Configuración inválida: clients")
+        if "adapter_args" in entry and (not isinstance(entry["adapter_args"],list) or any(not isinstance(v,str) for v in entry["adapter_args"])):
+            raise ValueError("Configuración inválida: clients")
+        if "daemon_port" in entry and (type(entry["daemon_port"]) is not int or not 1<=entry["daemon_port"]<=65535):
+            raise ValueError("Configuración inválida: clients")
         pids=defaults.get("pinned_client_pids",{}).get(client,[])
         if not isinstance(pids,list) or any(type(p) is not int or p<=0 for p in pids):raise ValueError("Configuración inválida: pinned_client_pids")
     for key in ("pinned_rea_pids","pinned_tunnel_pids"):
@@ -208,13 +231,17 @@ ConvertTo-Json -InputObject $out -Compress -Depth 3
             for p in rows:
                 name = (p.get("name") or "").lower()
                 command=p.pop("cmd",None) or ""
-                text = (command+" "+(p.pop("path",None) or "")).lower()
+                executable_path=p.pop("path",None) or ""
+                text = (command+" "+executable_path).lower()
                 p["tunnel_hint"]=any(x in name for x in TUNNEL_NAMES)
                 p["engine_hint"]=any(x in name for x in ENGINE_NAMES)
                 p["daemon_hint"],p["daemon_verified_path"],proxy_client=node_script_identity(command,name,self.expected_daemon)
                 p["proxy_hint"]=bool(proxy_client)
                 p["client_hint"]=proxy_client or ("chatgpt" if p["daemon_hint"] or ("rea-windows-tunnel" in text and p["tunnel_hint"]) or "rea_chatgpt" in text else "")
                 p["claude_parent"]=name in ("claude.exe","claude")
+                p["codex_parent"]=name in ("codex.exe","codex")
+                p["java_path"]=executable_path if name in ("java.exe","javaw.exe") else ""
+                p["worker_hint"]=any(x in text for x in ("rea_worker","worker_guardian","reconcile_worker","analysis_manager"))
                 p["service_hint"]=any(x in text for x in ("rea_mcp_mux","rea_chatgpt","bridge.js","rea_analysis_manager","rea_persistent_daemon.cjs","rea_proxy.cjs"))
                 p["rea_hint"]=(any(x in text for x in REA_MARKERS) or p["daemon_hint"] or p["proxy_hint"]) and (p["engine_hint"] or p["tunnel_hint"] or any(x in name for x in ("rea","powershell","pwsh","cmd.exe"))) and not any(x in text for x in ("rea-monitor","monitor.py","processcollector.exe"))
             return rows,"PowerShell / WMI",None
@@ -269,7 +296,9 @@ def classify(rows, config):
             if len(explicit)==1:return explicit[0]
             if len(explicit)>1:return "unknown"
             if row.get("client_hint") in rea_clients.CLIENTS: return row["client_hint"]
-            if current!=pid and row.get("claude_parent"): return "claude"
+            parent_name=(row.get("name") or "").lower()
+            if current!=pid and (row.get("claude_parent") or parent_name in ("claude.exe","claude")): return "claude"
+            if current!=pid and (row.get("codex_parent") or parent_name in ("codex.exe","codex")): return "codex"
             current=row.get("ppid")
         return "unknown"
     for pid,p in items.items():
@@ -278,7 +307,8 @@ def classify(rows, config):
             "Servicio REA" if p.get("service_hint") and pid in roots else "Motor" if p.get("engine_hint") else "Servicio REA" if pid in roots else "Descendiente")
         evidence = "PID fijado" if pid in pins else "Ruta/argumentos REA" if p.get("rea_hint") else "Descendiente de REA" if pid in known else "Posible túnel no vinculado"
         result.append({**{k:p.get(k) for k in ("pid","ppid","name","cpu_seconds","memory_bytes","started_at")},
-                       "role":role,"linked":pid in known,"evidence":evidence,"client":client_for(pid),"daemon_hint":bool(p.get("daemon_hint")),"daemon_verified_path":bool(p.get("daemon_verified_path")),"proxy_hint":bool(p.get("proxy_hint"))})
+                       "role":role,"linked":pid in known,"evidence":evidence,"client":client_for(pid),"daemon_hint":bool(p.get("daemon_hint")),"daemon_verified_path":bool(p.get("daemon_verified_path")),"proxy_hint":bool(p.get("proxy_hint")),
+                       "orphan_candidate":bool(p.get("worker_hint") and p.get("ppid") not in known)})
     return sorted(result,key=lambda p:(not p["linked"],p["role"]!="Túnel",p["pid"]))
 
 def normalize_operation(raw, client="unknown", origin="journal"):
@@ -443,15 +473,18 @@ class Monitor:
                proc(19522,16720,"cloudflared.exe","Túnel","chatgpt",36,1.1),
                proc(17888,0,"node.exe","Servicio REA","claude",85,1.4,proxy=True),
                proc(17910,17888,"java.exe","Motor","claude",340,13.6),
+               dict(proc(18002,1,"node.exe","Motor","unknown",50,0.1),orphan_candidate=True),
                proc(20101,0,"ssh.exe","Túnel","unknown",15,0.1,linked=False)]
         conns=[dict(pid=19522,protocol="TCP",local="127.0.0.1:60000",remote="192.0.2.10:443",state="ESTABLISHED",linked=True,role="Túnel",process="cloudflared.exe",client="chatgpt"),
                dict(pid=16720,protocol="TCP",local="127.0.0.1:49377",remote="0.0.0.0:0",state="LISTENING",linked=True,role="Servicio REA",process="node.exe",client="chatgpt")]
         ops=[dict(id="demo-1",client="claude",origin="demo",operation="open_binary",status="running",phase="ghidra_initial_analysis",target="sample.exe",age_seconds=31,duration_ms=None,error=""),
              dict(id="demo-2",client="chatgpt",origin="demo",operation="list_frida_devices",status="completed",phase="completed",target="",age_seconds=65,duration_ms=5827,error=""),
-             dict(id="demo-3",client="chatgpt",origin="demo",operation="inspect_desktop_application",status="interrupted",phase="interrupted",target="sample.exe",age_seconds=180,duration_ms=2145,error="worker_job_assignment_failed")]
+             dict(id="demo-3",client="chatgpt",origin="demo",operation="inspect_desktop_application",status="interrupted",phase="cleanup_unconfirmed_gate_retained",target="sample.exe",age_seconds=180,duration_ms=2145,error="worker_job_cleanup_unconfirmed"),
+             dict(id="demo-4",client="codex",origin="demo",operation="analyze_javascript_application",status="failed",phase="worker_assignment",target="sample-folder",age_seconds=48,duration_ms=5000,error="worker_job_assignment_timeout")]
         events=[dict(client="claude",type="response",tool="rea_analysis_start",status="completed",duration_ms=12,timestamp=stamp),
                 dict(client="chatgpt",type="response",tool="rea_analysis_list",status="completed",duration_ms=148,timestamp=stamp),
-                dict(client="claude",type="request",tool="rea_analysis_status",timestamp=stamp)]
+                dict(client="claude",type="request",tool="rea_analysis_status",timestamp=stamp),
+                dict(client="codex",type="catalog",catalog_tools=317,catalog_pages=5,catalog_sha256="c"*64,catalog_complete=True,protocol_version=rea_clients.MCP_PROTOCOL,timestamp=stamp)]
         if not self.history:
             for i,(cpu,tcp,active) in enumerate(zip([7,9,8,12,14,11,12,19,24,20,18,22],[0,1,1,1,2,2,1,1,2,2,1,1],[0,0,0,1,1,1,0,1,2,1,1,1])):
                 self.history.append(dict(time=(dt.datetime.now(dt.timezone.utc)-dt.timedelta(seconds=(12-i)*5)).isoformat(),cpu=cpu,connections=tcp,operations=active))

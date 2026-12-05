@@ -66,11 +66,11 @@ jobs:
             echo 'Release already exists; refusing to overwrite.' >&2; exit 1
           fi
           cat > release-notes.md <<EOF_NOTES
-          REA Windows Suite: local-first MCP observability for ChatGPT and Claude.
+          REA Windows Suite: local MCP observability and safe maintenance for ChatGPT, Claude and Codex.
 
-          **Windows portable:** download the ZIP below and extract it. Run \`DEMO.cmd\` to explore the dashboard without REA; run \`CONFIGURAR.cmd\` and \`INICIAR.cmd\` with your authorized existing runtime for live monitoring.
+          **Windows portable:** download the ZIP below and extract it. Run \`DEMO.cmd\` to explore without REA; configure the authorized existing runtime with \`CONFIGURAR.cmd\`, run \`DOCTOR.cmd\`, then \`INICIAR.cmd\`. JDK/Ghidra installation is optional and explicit.
 
-          Includes the Windows-native C# and Rust collectors, screenshots and documentation. Check the SHA-256 file to verify the download.
+          Includes Windows-native collectors, Java/Ghidra checks, MCP catalog telemetry, Codex support, rollback-capable portable updates and private analysis-store backup tools. Check the SHA-256 file to verify the download.
 
           **Validation:** [Successful Windows CI](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID). See [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_SHA/CHANGELOG.md) for details.
 

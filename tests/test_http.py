@@ -19,13 +19,14 @@ class HttpTests(unittest.TestCase):
                 if not data["loading"]:break
                 time.sleep(.1)
             self.assertEqual(data["mode"],"demo")
-            self.assertEqual({c["id"] for c in data["clients"]},{"chatgpt","claude"})
+            self.assertEqual({c["id"] for c in data["clients"]},{"chatgpt","claude","codex"})
             with urllib.request.urlopen(url,timeout=3) as response:
                 self.assertIn("REA Windows Suite",response.read().decode())
                 self.assertEqual(response.headers.get("Cache-Control"),"no-store")
             with self.assertRaises(urllib.error.HTTPError) as e:
                 urllib.request.urlopen(url.split('/')[0]+"//"+url.split('/')[2]+"/api",timeout=3)
             self.assertEqual(e.exception.code,404)
+            e.exception.close()
         finally:
             process.terminate();process.communicate(timeout=5)
 

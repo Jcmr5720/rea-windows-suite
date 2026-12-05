@@ -9,6 +9,11 @@ __pycache__/
 config.local.json
 config/config.json
 claude-mcp.generated.json
+codex-mcp.generated.toml
+chatgpt-transport.generated.json
+*.rea-backup-*
+*.rollback-*
+.rea-store-*
 *.jsonl
 *.log
 build/

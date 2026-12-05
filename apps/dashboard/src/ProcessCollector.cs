@@ -37,7 +37,8 @@ public class ProcessCollector {
             int ppid = Convert.ToInt32(item["ParentProcessId"]);
             string name = Str(item["Name"]);
             string command = Str(item["CommandLine"]);
-            string text = command + " " + Str(item["ExecutablePath"]);
+            string executable = Str(item["ExecutablePath"]);
+            string text = command + " " + executable;
             bool tunnel = Has(name,"cloudflared","ngrok","ssh.exe","frpc","chisel","tailscale","inlets","bore.exe","localtunnel");
             bool engine = Has(name,"java.exe","javaw.exe","ghidra","rizin","frida","x64dbg","python.exe","pythonw.exe","node.exe");
             string[] parts = NodeArgs(command,name);
@@ -45,7 +46,8 @@ public class ProcessCollector {
             string scriptName = script.Substring(script.LastIndexOfAny(new char[] { '\\', '/' }) + 1);
             bool daemon = scriptName.Equals("rea_persistent_daemon.cjs",StringComparison.OrdinalIgnoreCase);
             string proxyClient = parts.Length > 2 && scriptName.Equals("rea_proxy.cjs",StringComparison.OrdinalIgnoreCase) ? parts[2].ToLowerInvariant() : "";
-            bool proxy = proxyClient == "chatgpt" || proxyClient == "claude";
+            bool proxy = proxyClient == "chatgpt" || proxyClient == "claude" || proxyClient == "codex";
+            bool worker = Has(text,"rea_worker","worker_guardian","reconcile_worker","analysis_manager");
             bool verifiedDaemon = daemon && ExactPath(script,expectedDaemon);
             string client = proxy ? proxyClient : (daemon || (tunnel && Has(text,"rea-windows-tunnel")) || Has(text,"rea_chatgpt") ? "chatgpt" : "");
             bool rea = (daemon || proxy || Has(text,"rea_mcp_mux","rea_chatgpt","rea_worker","rea_analysis_manager","rea_reconcile_worker","rea_worker_guardian","rea-windows-tunnel","rea_mcp_windows","a1_rea","rea_emulador")) &&
@@ -60,7 +62,7 @@ public class ProcessCollector {
               }
             } catch {}
             rows.Add(new Dictionary<string,object> {
-              {"pid",pid},{"ppid",ppid},{"name",name},{"rea_hint",rea},{"tunnel_hint",tunnel},{"engine_hint",engine},{"service_hint",Has(text,"rea_mcp_mux","rea_chatgpt","bridge.js","rea_analysis_manager","rea_persistent_daemon.cjs","rea_proxy.cjs")},{"daemon_hint",daemon},{"daemon_verified_path",verifiedDaemon},{"proxy_hint",proxy},{"client_hint",client},{"claude_parent",name.Equals("claude.exe",StringComparison.OrdinalIgnoreCase)},
+              {"pid",pid},{"ppid",ppid},{"name",name},{"rea_hint",rea},{"tunnel_hint",tunnel},{"engine_hint",engine},{"service_hint",Has(text,"rea_mcp_mux","rea_chatgpt","bridge.js","rea_analysis_manager","rea_persistent_daemon.cjs","rea_proxy.cjs")},{"worker_hint",worker},{"java_path",Has(name,"java.exe","javaw.exe")?executable:""},{"daemon_hint",daemon},{"daemon_verified_path",verifiedDaemon},{"proxy_hint",proxy},{"client_hint",client},{"claude_parent",name.Equals("claude.exe",StringComparison.OrdinalIgnoreCase)},{"codex_parent",name.Equals("codex.exe",StringComparison.OrdinalIgnoreCase) || name.Equals("codex",StringComparison.OrdinalIgnoreCase)},
               {"cpu_seconds",cpu},{"memory_bytes",bytes},{"started_at",started}
             });
           }

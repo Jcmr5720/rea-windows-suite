@@ -18,9 +18,9 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(rea_clients.journal_client(cfg,{"context":{"investigation_key_hash":rea_clients.inv_hash("claude")}},Path("other.json")),"claude")
         self.assertEqual(rea_clients.journal_client(cfg,{},Path("unknown.json")),"unknown")
     def test_proxy_processes(self):
-        rows=[dict(pid=1,ppid=0,name="claude.exe",claude_parent=True),dict(pid=2,ppid=1,name="node.exe",rea_hint=True,proxy_hint=True,client_hint="claude"),dict(pid=3,ppid=2,name="java.exe",engine_hint=True),dict(pid=4,ppid=0,name="node.exe",rea_hint=True,daemon_hint=True,client_hint="chatgpt")]
+        rows=[dict(pid=1,ppid=0,name="codex.exe",codex_parent=True),dict(pid=2,ppid=1,name="node.exe",rea_hint=True,proxy_hint=True,client_hint="codex"),dict(pid=3,ppid=2,name="java.exe",engine_hint=True),dict(pid=4,ppid=0,name="node.exe",rea_hint=True,daemon_hint=True,client_hint="chatgpt")]
         a=monitor.classify(rows,{})
-        self.assertEqual({p["pid"]:p["client"] for p in a},{2:"claude",3:"claude",4:"chatgpt"})
+        self.assertEqual({p["pid"]:p["client"] for p in a},{2:"codex",3:"codex",4:"chatgpt"})
     def test_authenticated_monitor_read_only(self):
         calls=[]
         class Handler(socketserver.StreamRequestHandler):
@@ -59,9 +59,12 @@ class ClientTests(unittest.TestCase):
     def test_events_redacted(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"test.jsonl"
-            p.write_text(json.dumps({"client":"claude","type":"response","tool":"rea_analysis_start","timestamp":"2026-01-01T00:00:00Z","status":"completed","arguments":"private","result":"private","duration_ms":12})+"\n")
+            rows=[{"client":"claude","type":"response","tool":"rea_analysis_start","timestamp":"2026-01-01T00:00:00Z","status":"completed","arguments":"private","result":"private","duration_ms":12},
+                  {"client":"codex","type":"catalog","timestamp":"2026-01-01T00:00:01Z","catalog_tools":317,"catalog_pages":4,"catalog_sha256":"a"*64,"catalog_complete":True,"tool_names":["private-name"],"protocol_version":"2026-07-28"}]
+            p.write_text("".join(json.dumps(row)+"\n" for row in rows))
             rows=rea_clients.read_events({"event_dir":d})
-            self.assertEqual(len(rows),1)
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[0]["catalog_tools"],317)
             self.assertNotIn("private",json.dumps(rows))
     def test_config_and_no_duplicate_claude(self):
         with tempfile.TemporaryDirectory() as d:
@@ -76,6 +79,8 @@ class ClientTests(unittest.TestCase):
             updated=configure.build_config(str(runtime),str(node),str(token),49377,old=conf)
             self.assertFalse(updated["clients"]["chatgpt"]["enabled"])
             self.assertEqual(updated["clients"]["chatgpt"]["investigation_keys"],["custom"])
+            self.assertEqual(configure.client_entry(updated,root/"config.json","codex")["args"][1],"codex")
+            self.assertIn("[mcp_servers.rea_windows_suite]",configure.codex_toml(updated,root/"config.json"))
             config_path=root/"config.json";configure.atomic_json(config_path,conf)
             dest=root/"claude.json"
             configure.atomic_json(dest,{"mcpServers":{"rea-existing":{"command":"node","args":[]}},"unrelated":True})
