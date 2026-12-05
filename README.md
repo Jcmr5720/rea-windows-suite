@@ -1,7 +1,7 @@
-<p align="center"><img src="docs/images/rea-windows-suite.svg" alt="REA WINDOWS SUITE — Local-first MCP observability for Windows" width="100%"></p>
+<p align="center"><img src="docs/images/rea-brand-banner.png" alt="REA Windows Suite — MCP observability &amp; recovery" width="100%"></p>
 
 <h1 align="center">REA Windows Suite</h1>
-<p align="center"><strong>Observabilidad local de MCP para Windows · Local-first MCP observability</strong></p>
+<p align="center"><strong>Local-first MCP observability &amp; recovery for Windows</strong><br>Observa, diagnostica y mantén tu instalación REA en Windows.</p>
 <p align="center">
   <a href="https://github.com/Jcmr5720/rea-windows-suite/actions/workflows/ci.yml"><img src="https://github.com/Jcmr5720/rea-windows-suite/actions/workflows/ci.yml/badge.svg" alt="Windows CI"></a>
   <a href="VERSION"><img src="https://img.shields.io/badge/version-0.2.0-35BFC5" alt="Version 0.2.0"></a>
@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/MCP-ChatGPT%20%2B%20Claude%20%2B%20Codex-6A5ACD" alt="MCP ChatGPT + Claude + Codex">
   <img src="https://img.shields.io/badge/design-local%20%26%20read--only-2F855A" alt="Local read-only design">
 </p>
-<p align="center"><a href="#comenzar-en-windows">Instalación</a> · <a href="#capturas-del-dashboard">Capturas</a> · <a href="https://github.com/Jcmr5720/rea-windows-suite/releases">Descargar portable</a> · <a href="CONTRIBUTING.md">Colaborar</a> · <a href="#english-overview">English</a></p>
+<p align="center"><a href="#comenzar-en-windows">Instalación</a> · <a href="#capturas-del-dashboard">Capturas</a> · <a href="https://github.com/Jcmr5720/rea-windows-suite/releases">Descargar portable</a> · <a href="CONTRIBUTING.md">Colaborar</a> · <a href="#english-overview">English</a> · <a href="docs/BRAND.md">Brand assets</a></p>
 
 **REA Windows Suite** es un centro local de observabilidad y mantenimiento de instalaciones autorizadas de REA Windows V2. Reúne procesos, túneles, conexiones MCP de ChatGPT, Claude y Codex, el catálogo observado dinámicamente, investigaciones asíncronas y el Resource Gate. Incluye diagnóstico de Java/Ghidra, actualización portable con rollback y respaldo verificable del almacenamiento. No publica el motor ni expone el dashboard a Internet.
 
