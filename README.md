@@ -4,7 +4,7 @@
 <p align="center"><strong>Local-first MCP observability &amp; recovery for Windows</strong><br>Observa, diagnostica y mantén tu instalación REA en Windows.</p>
 <p align="center">
   <a href="https://github.com/Jcmr5720/rea-windows-suite/actions/workflows/ci.yml"><img src="https://github.com/Jcmr5720/rea-windows-suite/actions/workflows/ci.yml/badge.svg" alt="Windows CI"></a>
-  <a href="VERSION"><img src="https://img.shields.io/badge/version-0.3.0-35BFC5" alt="Version 0.3.0"></a>
+  <a href="VERSION"><img src="https://img.shields.io/badge/version-0.3.1-35BFC5" alt="Version 0.3.1"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/MCP-ChatGPT%20%2B%20Claude%20%2B%20Codex-6A5ACD" alt="MCP ChatGPT + Claude + Codex">
   <img src="https://img.shields.io/badge/design-local%20%26%20read--only-2F855A" alt="Local read-only design">
@@ -13,7 +13,9 @@
 
 **REA Windows Suite** es un centro local de observabilidad y mantenimiento de instalaciones autorizadas de REA Windows V2. Reúne procesos, túneles, conexiones MCP de ChatGPT, Claude y Codex, el catálogo observado dinámicamente, investigaciones asíncronas y el Resource Gate. Incluye diagnóstico de Java/Ghidra, actualización portable con rollback y respaldo verificable del almacenamiento. No publica el motor ni expone el dashboard a Internet.
 
-### Novedades de 0.3.0
+### Novedades de 0.3.1
+
+En Operaciones puedes distinguir el progreso del análisis, el heartbeat de la operación y el del worker. El monitor muestra la ventana de inactividad cuando el runtime la publica y avisa si queda una limpieza sin confirmar.
 
 Tras configurar la suite puedes iniciar el monitor sin consola con `pyw -3 setup/supervise.py` y detenerlo con `py -3 setup/supervise.py --stop`. El supervisor limita los reintentos y conserva un registro rotativo. La vista de actividad reutiliza eventos saneados sin volver a leer archivos idénticos.
 
@@ -109,7 +111,7 @@ La configuración queda en `%LOCALAPPDATA%\REA-Windows-Suite\config.json`, fuera
 El actualizador valida el ZIP y los hashes del manifiesto nativo, prepara staging y conserva la versión anterior en una carpeta `*.rollback-*`. Lleva a la nueva carpeta la configuración local, los fragmentos MCP generados y `analysis_store`/`events` si están dentro de la instalación. La configuración AppData y los datos externos quedan intactos.
 
 ```powershell
-python setup/update.py .\REA-Windows-Suite-0.3.0-Portable.zip --destination "D:\Apps\REA-Windows-Suite"
+python setup/update.py .\REA-Windows-Suite-0.3.1-Portable.zip --destination "D:\Apps\REA-Windows-Suite"
 python setup/update.py --rollback "D:\Apps\REA-Windows-Suite.rollback-<id>" --restore-to "D:\Apps\REA-Windows-Suite"
 ```
 

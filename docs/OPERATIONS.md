@@ -1,4 +1,12 @@
-# Operación local en Windows · 0.3.0
+# Operación local en Windows · 0.3.1
+
+## Análisis prolongado
+
+En Operaciones, # indica la secuencia del último evento, que puede ser un aviso de espera. Heartbeat muestra la antigüedad de la última señal de la operación. Worker muestra los procesos observados y la edad de su señal. Una señal reciente confirma comunicación, pero no garantiza avance del autoanálisis. Un guion indica que falta el dato.
+
+El monitor avisa si una señal lleva más de 15 segundos sin actualizarse. Sin ambas señales usa como referencia 180 segundos sin progreso registrado. La sospecha de bloqueo procede del runtime. Comprueba una limpieza sin confirmar antes de reintentar el análisis.
+
+«Solicitado» identifica el presupuesto registrado. «Inactividad» muestra la ventana efectiva que informa el runtime. Puede renovarse aunque la duración total la supere. El código rea_tools/call_timeout identifica un vencimiento RPC y rea_provider_inactive indica inactividad del proveedor. El panel solo observa y no cambia límites, cancela análisis ni termina workers.
 
 ## Monitor supervisado
 

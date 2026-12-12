@@ -25,7 +25,8 @@ ROOT = BASE.parents[1]
 WIN = os.name == "nt"
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 KNOWN_ERRORS = ("worker_job_assignment_failed", "worker_job_assignment_timeout", "worker_job_cleanup_unconfirmed",
-                "rea_tools/call_timeout", "evidence_integrity_mismatch",
+                "rea_tools/call_timeout", "rea_provider_inactive", "worker_fence_release_unconfirmed",
+                "worker_fence_protect_unconfirmed", "evidence_integrity_mismatch",
                 "target_unavailable", "invalid_request", "capability_unavailable")
 TUNNEL_NAMES = ("cloudflared","ngrok","ssh.exe","frpc","chisel","tailscale","inlets","bore.exe","localtunnel")
 REA_MARKERS = ("rea_mcp_mux","rea_chatgpt","rea_worker","rea_analysis_manager","rea_reconcile_worker",
@@ -312,6 +313,15 @@ def classify(rows, config):
                        "orphan_candidate":bool(p.get("worker_hint") and p.get("ppid") not in known)})
     return sorted(result,key=lambda p:(not p["linked"],p["role"]!="Túnel",p["pid"]))
 
+def operation_ages(op):
+    """Refresh cached observations without reading the original journal again."""
+    clock=time.time()
+    def age(field):
+        stamp=to_time(op.get(field))
+        return max(0,round(clock-stamp)) if stamp is not None else None
+    return dict(op,age_seconds=age("last_progress"),heartbeat_seconds=age("heartbeat_at"),
+                worker_seconds=age("worker_at"),elapsed_seconds=age("started_at") if op["status"]=="running" else None)
+
 def normalize_operation(raw, client="unknown", origin="journal"):
     if not isinstance(raw,dict): return None
     oid = raw.get("operation_id") or raw.get("id")
@@ -325,15 +335,27 @@ def normalize_operation(raw, client="unknown", origin="journal"):
     path=target.get("path") or raw.get("target_path") or ""
     # Basename only; no full user paths or raw result/payload.
     name=re.split(r"[\\/]",str(path).rstrip("\\/"))[-1]
-    last=progress.get("updated_at") or raw.get("heartbeat_at") or raw.get("started_at") or raw.get("created_at")
-    ts=to_time(last)
+    worker=raw.get("worker_health")
+    stall=raw.get("stall_detection")
+    worker=worker if isinstance(worker,dict) else {}
+    stall=stall if isinstance(stall,dict) else {}
+    def counter(value):
+        return value if type(value) is int and 0<=value<=2**53-1 else None
+    # A requested timeout need not be the effective idle window.
+    idle=counter(stall.get("idle_window_ms"))
+    cleanup="unconfirmed" if "cleanup_unconfirmed" in phase else (
+        "verified" if raw.get("cleanup_verified") is True else None)
     duration=raw.get("duration_ms")
     if not isinstance(duration,(int,float)) or not math.isfinite(duration) or duration<0:duration=None
     def timestamp(value):return value if isinstance(value,str) and to_time(value) is not None else (value if isinstance(value,(int,float)) and math.isfinite(value) else None)
-    return {"id":safe_string(oid,80),"client":client,"origin":origin,"operation":safe_string(raw.get("operation"),120),"status":status,"phase":phase,
+    return operation_ages({"id":safe_string(oid,80),"client":client,"origin":origin,"operation":safe_string(raw.get("operation"),120),"status":status,"phase":phase,
             "target":safe_string(name,100),"started_at":timestamp(raw.get("started_at")),"ended_at":timestamp(raw.get("ended_at")),
-            "created_at":timestamp(raw.get("created_at")),"last_progress":timestamp(last),"age_seconds":max(0,round(time.time()-ts)) if ts else None,
-            "duration_ms":duration,"error":safe_error(raw.get("error")),"cancel_requested":bool(raw.get("cancellation_requested"))}
+            "created_at":timestamp(raw.get("created_at")),"last_progress":timestamp(progress.get("updated_at")),
+            "heartbeat_at":timestamp(raw.get("heartbeat_at")),"worker_at":timestamp(worker.get("heartbeat_at")),
+            "worker_count":counter(worker.get("active_processes")),"cleanup":cleanup,
+            "step":counter(progress.get("sequence")),"idle_window_ms":idle or None,
+            "timeout_seconds":counter(raw.get("timeout_seconds")),"stall_suspected":stall.get("suspected") is True,
+            "duration_ms":duration,"error":safe_error(raw.get("error")),"cancel_requested":bool(raw.get("cancellation_requested"))})
 
 def extract_ops(data):
     if isinstance(data,list): return data
@@ -378,8 +400,7 @@ def get_journals(config, cache=None):
         except (OSError,ValueError,UnicodeError): errors+=1; continue
         for op in parsed:
             if op["id"] not in ops:
-                age=to_time(op["last_progress"])
-                ops[op["id"]]=dict(op,age_seconds=max(0,round(time.time()-age)) if age else None)
+                ops[op["id"]]=operation_ages(op)
     for key in list(cache):
         if key not in seen: cache.pop(key,None)
     timestamp=lambda op: max(to_time(op.get("started_at")) or 0,to_time(op.get("created_at")) or 0)
@@ -478,7 +499,7 @@ class Monitor:
                proc(20101,0,"ssh.exe","Túnel","unknown",15,0.1,linked=False)]
         conns=[dict(pid=19522,protocol="TCP",local="127.0.0.1:60000",remote="192.0.2.10:443",state="ESTABLISHED",linked=True,role="Túnel",process="cloudflared.exe",client="chatgpt"),
                dict(pid=16720,protocol="TCP",local="127.0.0.1:49377",remote="0.0.0.0:0",state="LISTENING",linked=True,role="Servicio REA",process="node.exe",client="chatgpt")]
-        ops=[dict(id="demo-1",client="claude",origin="demo",operation="open_binary",status="running",phase="ghidra_initial_analysis",target="sample.exe",age_seconds=31,duration_ms=None,error=""),
+        ops=[dict(id="demo-1",client="claude",origin="demo",operation="open_binary",status="running",phase="ghidra_initial_analysis",target="sample.exe",age_seconds=31,step=12,heartbeat_seconds=1,worker_seconds=2,worker_count=4,idle_window_ms=240000,elapsed_seconds=320,duration_ms=None,error=""),
              dict(id="demo-2",client="chatgpt",origin="demo",operation="list_frida_devices",status="completed",phase="completed",target="",age_seconds=65,duration_ms=5827,error=""),
              dict(id="demo-3",client="chatgpt",origin="demo",operation="inspect_desktop_application",status="interrupted",phase="cleanup_unconfirmed_gate_retained",target="sample.exe",age_seconds=180,duration_ms=2145,error="worker_job_cleanup_unconfirmed"),
              dict(id="demo-4",client="codex",origin="demo",operation="analyze_javascript_application",status="failed",phase="worker_assignment",target="sample-folder",age_seconds=48,duration_ms=5000,error="worker_job_assignment_timeout")]

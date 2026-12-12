@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — Long-running analysis diagnostics
+
+- Show asynchronous progress sequence, elapsed time and separate operation and worker heartbeats.
+- Distinguish requested timeouts from reported idle windows, RPC expiration and provider inactivity.
+- Surface suspected stalls and unconfirmed cleanup without treating elapsed time alone as failure.
+
 ## 0.3.0 — Local supervision and selective discovery
 
 - Added optional silent dashboard supervision with single-instance locking, bounded retries, parent disconnect handling and rotating diagnostics.

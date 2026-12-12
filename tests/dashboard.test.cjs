@@ -15,6 +15,16 @@ test('dashboard renders independently attributed clients and filtered activity',
  assert.match(nodes.get('client_grid').innerHTML,/317/);
  vm.runInContext("current='events';renderDetail();",ctx);
  assert.match(nodes.get('detail').innerHTML,/rea_analysis_start/);
- vm.runInContext("current='operations';renderDetail();el('search').value='timeout';renderDetail();",ctx);
+ vm.runInContext("current='operations';renderDetail();",ctx);
+ assert.match(nodes.get('detail').innerHTML,/Inactividad 240 s/);
+ assert.match(nodes.get('detail').innerHTML,/4 proc/);
+ const diagnostic=vm.runInContext('diagnostic',ctx);
+ const running={status:'running',age_seconds:400,heartbeat_seconds:1,worker_seconds:2};
+ assert.equal(diagnostic(running),'');
+ assert.match(diagnostic({...running,worker_seconds:30}),/worker atrasado/);
+ assert.match(diagnostic({...running,stall_suspected:true}),/bloqueo/);
+ assert.match(diagnostic({status:'interrupted',cleanup:'unconfirmed'}),/Limpieza/);
+ assert.equal(diagnostic({...running,status:'completed',worker_seconds:400}),'');
+ vm.runInContext("el('search').value='timeout';renderDetail();",ctx);
  assert.match(nodes.get('detail').innerHTML,/worker_job_assignment_timeout/);assert.doesNotMatch(nodes.get('detail').innerHTML,/list_frida_devices/);
 });

@@ -6,6 +6,31 @@ from pathlib import Path
 import monitor
 
 class Tests(unittest.TestCase):
+    def test_async_signals_and_cached_age(self):
+        from unittest.mock import patch
+        raw=dict(operation_id="demo",operation="open_binary",status="running",started_at=1000,
+                 progress=dict(sequence=12,updated_at=1050,message="private"),
+                 heartbeat_at=1399,worker_health=dict(heartbeat_at=1398,active_processes=4,path="private"),
+                 stall_detection=dict(idle_window_ms=240000,suspected=False),timeout_seconds=10,
+                 error="rea_provider_inactive_private")
+        with patch("monitor.time.time",return_value=1400):
+            op=monitor.normalize_operation(raw)
+        self.assertEqual((op["elapsed_seconds"],op["age_seconds"],op["heartbeat_seconds"],op["worker_seconds"]),(400,350,1,2))
+        self.assertEqual((op["step"],op["worker_count"],op["idle_window_ms"],op["timeout_seconds"]),(12,4,240000,10))
+        self.assertEqual(op["error"],"rea_provider_inactive")
+        self.assertNotIn("private",json.dumps(op))
+        with patch("monitor.time.time",return_value=1420):
+            self.assertEqual(monitor.operation_ages(op)["worker_seconds"],22)
+
+    def test_missing_and_untrusted_signals(self):
+        op=monitor.normalize_operation(dict(operation_id="x",operation="open_binary",heartbeat_at=1000,
+            worker_health=[],progress=None,stall_detection=dict(suspected="false",idle_window_ms=-1),
+            timeout_seconds=True,phase="cleanup_unconfirmed_gate_retained"))
+        self.assertFalse(op["stall_suspected"])
+        self.assertEqual(op["cleanup"],"unconfirmed")
+        for field in ("age_seconds","worker_seconds","timeout_seconds","idle_window_ms"):
+            self.assertIsNone(op[field])
+
     def test_connections(self):
         data=monitor.parse_socket_lines("  TCP  127.0.0.1:8000  0.0.0.0:0  LISTENING  10\nTCP [::1]:90 [::1]:100 ESTABLECIDO 20\nUDP 0.0.0.0:44 *:* 30\n")
         self.assertEqual([(r["state"],r["pid"]) for r in data],[("LISTENING",10),("ESTABLISHED",20),("BOUND",30)])
