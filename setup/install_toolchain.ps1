@@ -15,11 +15,16 @@ function Find-Jdk25 {
     $candidates = @()
     if ($env:JAVA_HOME) { $candidates += $env:JAVA_HOME }
     $candidates += Get-ChildItem -Path @((Join-Path $env:ProgramFiles 'Eclipse Adoptium'), (Join-Path $env:ProgramFiles 'Amazon Corretto')) -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName
-    foreach ($home in ($candidates | Select-Object -Unique)) {
-        $java = Join-Path $home 'bin\java.exe'
+    foreach ($candidateHome in ($candidates | Select-Object -Unique)) {
+        $java = Join-Path $candidateHome 'bin\java.exe'
         if (-not (Test-Path -LiteralPath $java -PathType Leaf)) { continue }
-        $line = (& $java -version 2>&1 | Select-Object -First 1).ToString()
-        if ($line -match '"?25(?:\.|\s|"|\+)') { return (Resolve-Path -LiteralPath $home).Path }
+        $releaseFile = Join-Path $candidateHome 'release'
+        $compiler = Join-Path $candidateHome 'bin\javac.exe'
+        if ((Test-Path -LiteralPath $releaseFile -PathType Leaf) -and
+            (Test-Path -LiteralPath $compiler -PathType Leaf) -and
+            (Select-String -LiteralPath $releaseFile -Pattern '^JAVA_VERSION="25(?:[.+-]|")' -Quiet)) {
+            return (Resolve-Path -LiteralPath $candidateHome).Path
+        }
     }
     return $null
 }

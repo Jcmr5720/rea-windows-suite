@@ -69,25 +69,35 @@ function createTracker(client, write, clock=()=>Date.now()) {
   const pending=new Map();
   const catalogNames=new Set();
   let catalogPages=0, catalogBytes=0, catalogIncomplete=false, protocolVersion=null;
+  let generation=0, expected=null;
+  const cursors=new Set();
+  const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
+  function resetCatalog(incomplete=false) {
+    generation++; expected=null; cursors.clear(); catalogNames.clear();
+    catalogPages=0; catalogBytes=0; catalogIncomplete=incomplete;
+  }
   const key=id=>typeof id+':'+JSON.stringify(id);
   const record=event=>write({v:1,client,timestamp:new Date(clock()).toISOString(),...event});
   return {
     request(msg) {
       if(!msg || !Object.hasOwn(msg,'id'))return;
+      const id=key(msg.id);
+      if(!pending.has(id) && pending.size>=2048)pending.delete(pending.keys().next().value);
       if(msg.method==='initialize') { pending.set(key(msg.id),{kind:'initialize'}); return; }
       if(msg.method==='tools/list') {
-        if(msg.params?.cursor==null) { catalogNames.clear(); catalogPages=0; catalogBytes=0; catalogIncomplete=false; }
-        pending.set(key(msg.id),{kind:'catalog'}); return;
+        if(msg.params?.cursor==null)resetCatalog();
+        const cursor=typeof msg.params?.cursor==='string'?digest(msg.params.cursor):null;
+        pending.set(id,{kind:'catalog',generation,cursor,continuation:msg.params?.cursor!=null}); return;
       }
       if(msg.method!=='tools/call')return;
       const tool=validName(msg.params?.name); if(!tool)return;
       const k=key(msg.id);
-      if(pending.size>=2048)pending.delete(pending.keys().next().value);
       const operation=msg.params?.name==='rea_analysis_start'?validName(msg.params?.arguments?.operation):null;
       pending.set(k,{tool,operation,at:clock()});
       record({type:'request',tool,operation});
     },
     response(msg) {
+      if(msg?.method==='notifications/tools/list_changed'){resetCatalog();return;}
       if(!msg || !Object.hasOwn(msg,'id') || msg.method)return;
       const k=key(msg.id), req=pending.get(k); if(!req)return;
       pending.delete(k);
@@ -98,6 +108,9 @@ function createTracker(client, write, clock=()=>Date.now()) {
         return;
       }
       if(req.kind==='catalog') {
+        // Compare on response: a pipelined request may precede the first page.
+        if(req.generation!==generation)return;
+        if(req.continuation && (!expected || req.cursor!==expected))catalogIncomplete=true;
         const tools=msg.result?.tools;
         if(!Array.isArray(tools)) catalogIncomplete=true;
         else {
@@ -110,11 +123,17 @@ function createTracker(client, write, clock=()=>Date.now()) {
             if(catalogBytes>MAX_CATALOG_BYTES) { catalogIncomplete=true; catalogNames.clear(); break; }
           }
         }
-        if(!msg.result?.nextCursor) {
+        const next=msg.result?.nextCursor;
+        expected=typeof next==='string' && next.length?digest(next):null;
+        if(next!=null && (!expected || cursors.has(expected) || catalogPages>=128)) {
+          catalogIncomplete=true; expected=null;
+        }
+        if(expected)cursors.add(expected);
+        else {
           const names=[...catalogNames].sort();
           record({type:'catalog',catalog_tools:names.length,catalog_sha256:crypto.createHash('sha256').update(names.join('\n')).digest('hex'),
             catalog_pages:catalogPages,catalog_complete:!catalogIncomplete,protocol_version:protocolVersion});
-          catalogNames.clear(); catalogPages=0; catalogBytes=0; catalogIncomplete=false;
+          resetCatalog();
         }
         return;
       }

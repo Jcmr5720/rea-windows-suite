@@ -77,3 +77,16 @@ test('Codex proxy forwards an MCP catalog and child-only Java/Ghidra settings',(
     assert.doesNotMatch(events,/cursor-private|private|first|second|jdk25|ghidra12/);
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('rejects stale, cyclic and orphaned catalog telemetry without logging cursors',()=>{
+  const events=[], t=createTracker('codex',e=>events.push(e));
+  const page=(id,cursor)=>t.request({id,method:'tools/list',params:{cursor}});
+  const reply=(id,name,nextCursor)=>t.response({id,result:{tools:[{name}],nextCursor}});
+  page(1);page(2);reply(1,'old');reply(2,'new');
+  page(3,'private');reply(3,'partial');
+  page(4);reply(4,'one','private');page(5,'private');reply(5,'two','private');
+  page(6);t.response({method:'notifications/tools/list_changed'});reply(6,'stale');
+  page(7);reply(7,'fresh');
+  assert.deepEqual(events.map(e=>[e.catalog_tools,e.catalog_complete]),[[1,true],[1,false],[2,false],[1,true]]);
+  assert.doesNotMatch(JSON.stringify(events),/private|partial|stale|fresh/);
+});

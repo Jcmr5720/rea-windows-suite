@@ -90,15 +90,25 @@ def probe_chatgpt(config,processes,sockets):
     except (OSError,ValueError,UnicodeError,TypeError,AttributeError):
         if result["status"]!="daemon autenticado":result.update(status="sin confirmar",source="Sondeo local no disponible")
     return result
-def read_events(config, limit=150):
+def read_events(config, limit=150, cache=None):
     """Only sanitize bounded event records; not arbitrary runtime logs."""
     event_dir=config.get("event_dir")
     if not event_dir:return []
     root=expand(event_dir);events=[]
     try: paths=sorted(root.glob("*.jsonl"),key=lambda f:f.stat().st_mtime,reverse=True)[:12]
     except OSError:return []
+    if cache is None: cache={}
+    for old in list(cache):
+        if old not in paths: cache.pop(old)
     for p in paths:
         try:
+            info=p.stat()
+            signature=(info.st_ino, info.st_mtime_ns, info.st_size, limit)
+            previous=cache.get(p)
+            if previous and previous[0]==signature:
+                events.extend(previous[1])
+                continue
+            parsed=[]
             with p.open("rb") as f:
                 size=f.seek(0,2);f.seek(max(0,size-256*1024))
                 if size>256*1024:f.readline()
@@ -123,8 +133,11 @@ def read_events(config, limit=150):
                     if x.get("type")=="protocol":
                         version=x.get("protocol_version")
                         if isinstance(version,str) and re.fullmatch(r"[0-9A-Za-z_.-]{1,40}",version):event["protocol_version"]=version
-                    events.append(event)
+                    parsed.append(event)
                 except (ValueError,AttributeError,TypeError):continue
+            recent=sorted(parsed,key=lambda x:x["timestamp"],reverse=True)[:limit]
+            cache[p]=(signature,recent)
+            events.extend(recent)
         except OSError:continue
     return sorted(events,key=lambda x:x["timestamp"],reverse=True)[:limit]
 def summarize(config,processes,connections,operations,live,events):

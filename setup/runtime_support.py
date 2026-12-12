@@ -22,7 +22,7 @@ def java_version(home, timeout=5):
     binary=Path(home)/"bin"/"java.exe"
     if not binary.is_file():binary=Path(home)/"bin"/"java"
     try:
-        result=subprocess.run([str(binary),"-version"],capture_output=True,text=True,timeout=timeout,check=False)
+        result=subprocess.run([str(binary),"-version"],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),capture_output=True,text=True,timeout=timeout,check=False)
         match=re.search(r'(?:version\s+|openjdk\s+)(?:"?)(\d+)(?:[.\"+_-]|\s)',result.stderr+result.stdout,re.I)
         return int(match.group(1)) if match else None
     except (OSError,subprocess.TimeoutExpired):return None

@@ -13,7 +13,7 @@ import runtime_support
 
 def node_major(path):
     try:
-        result=subprocess.run([str(path),"--version"],capture_output=True,text=True,timeout=5,check=False)
+        result=subprocess.run([str(path),"--version"],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),capture_output=True,text=True,timeout=5,check=False)
         match=re.search(r"v?(\d+)\.",result.stdout+result.stderr)
         return int(match.group(1)) if result.returncode==0 and match else None
     except (OSError,ValueError,subprocess.TimeoutExpired):return None

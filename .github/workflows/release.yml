@@ -70,7 +70,7 @@ jobs:
 
           **Windows portable:** download the ZIP below and extract it. Run \`DEMO.cmd\` to explore without REA; configure the authorized existing runtime with \`CONFIGURAR.cmd\`, run \`DOCTOR.cmd\`, then \`INICIAR.cmd\`. JDK/Ghidra installation is optional and explicit.
 
-          Includes Windows-native collectors, Java/Ghidra checks, MCP catalog telemetry, Codex support, rollback-capable portable updates and private analysis-store backup tools. Check the SHA-256 file to verify the download.
+          Includes optional silent dashboard supervision, offline catalog search, bounded event caching and safer paginated MCP diagnostics. See [operations and limitations](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_SHA/docs/OPERATIONS.md). Check the SHA-256 file to verify the download.
 
           **Validation:** [Successful Windows CI](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID). See [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_SHA/CHANGELOG.md) for details.
 

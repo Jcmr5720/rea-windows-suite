@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import sys
 import shutil
 import subprocess
 import threading
@@ -408,7 +409,7 @@ class Monitor:
         self.config=config; self.demo=demo
         self.collectors=None if demo else Collectors(config)
         self.lock=threading.Lock(); self.stop=threading.Event(); self.history=deque(maxlen=120)
-        self.last_cpu={}; self.last_sample=None; self.journal_cache={}
+        self.last_cpu={}; self.last_sample=None; self.journal_cache={}; self.event_cache={}
         self.data={"mode":"demo" if demo else "live","loading":True,"updated_at":None,
                    "processes":[],"connections":[],"operations":[],"history":[],"notes":[]}
     def snapshot(self):
@@ -437,7 +438,7 @@ class Monitor:
             if op:merged[op["id"]]=op
         ops=sorted(merged.values(),key=lambda o:max(to_time(o.get("started_at")) or 0,to_time(o.get("created_at")) or 0),reverse=True)
         gate=live.get("gate") or gate_from(self.config,ops,journal)
-        events=rea_clients.read_events(self.config)
+        events=rea_clients.read_events(self.config,cache=self.event_cache)
         notes=list(self.collectors.notes)
         if p_error: notes.append(p_error)
         if n_error: notes.append(n_error)
@@ -507,6 +508,7 @@ def main():
     parser.add_argument("--once",action="store_true",help="Emite una muestra JSON y termina")
     parser.add_argument("--port",type=int,default=0)
     parser.add_argument("--config",help="Ruta al archivo de configuración local")
+    parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args=parser.parse_args()
     if not WIN and not args.demo: parser.error("En este sistema solo está disponible --demo.")
     try: config=load_config(args.config) if not args.demo or args.config else read_json(ROOT/"config"/"defaults.json",65536)
@@ -544,6 +546,13 @@ def main():
     print("REA Monitor  |  "+url,flush=True)
     print("Cierra esta ventana o pulsa Ctrl+C para detener el monitor. REA no se modifica.",flush=True)
     if not args.no_browser: webbrowser.open(url,new=1)
+    if args.supervised:
+        def watch_parent():
+            try:
+                sys.stdin.buffer.read(1)
+            finally:
+                httpd.shutdown()
+        threading.Thread(target=watch_parent, daemon=True).start()
     try: httpd.serve_forever()
     except KeyboardInterrupt: pass
     finally: monitor.stop.set(); httpd.server_close()

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — Local supervision and selective discovery
+
+- Added optional silent dashboard supervision with single-instance locking, bounded retries, parent disconnect handling and rotating diagnostics.
+- Added offline lookup of exported MCP catalogs. Stale and inconsistent page observations no longer produce a complete catalog digest.
+- Reuse sanitized event summaries for unchanged files. Hide Java and Node diagnostic subprocesses on Windows.
+- Fixed JDK discovery in the optional installer and updated the serial dashboard smoke test for three clients.
+- No private engine, provider binaries, personal tunnels or client registrations are included. See [operational limits](docs/OPERATIONS.md).
+
+
 ## 0.2.0 — MCP catalog, runtime setup, and safe recovery
 
 - Observed paginated MCP `tools/list` dynamically for ChatGPT, Claude and Codex; records only total, completion state, protocol version and catalog digest, without a hard-coded expected tool count.

@@ -135,6 +135,7 @@ def apply_claude(config,config_path,dest,server_name,replace=False):
 
 def main():
     parser=argparse.ArgumentParser(description="REA Windows Suite — asistente local")
+    parser.add_argument("--version",action="version",version=(ROOT/"VERSION").read_text().strip())
     parser.add_argument("--runtime-dir")
     parser.add_argument("--node")
     parser.add_argument("--token-file",help="Ruta local del archivo de autenticación; no su contenido")
@@ -173,6 +174,8 @@ def main():
             apply_claude(config,args.config,args.claude_config,args.claude_server_name,args.replace_claude)
         print("Configuración local guardada. No se modificaron los túneles existentes.")
         print("Entrada de Claude generada: "+str(snippet))
+        print("Monitor silencioso opcional con la configuración predeterminada: pyw -3 setup/supervise.py")
+        print("Consulta local de catálogos exportados: py -3 setup/discover.py --help")
         if not token:print("ChatGPT: sin archivo de autenticación local; se mostrará solo observación de procesos.")
         print("Ejecuta INICIAR.cmd. Si migras Claude, inicia una nueva sesión con la entrada generada.")
     except (OSError,ValueError,TypeError,AttributeError,EOFError) as error:

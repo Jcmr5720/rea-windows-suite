@@ -91,4 +91,26 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(list(new["mcpServers"]),["rea-existing"])
             self.assertEqual(len(list(root.glob("claude.json.rea-backup-*"))),1)
 
+
+
+class EventCacheTests(unittest.TestCase):
+    def test_cache_reuses_only_unchanged_sanitized_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            file = root / "events.jsonl"
+            config = {"event_dir": tmp}
+            cache = {}
+            line = json.dumps(dict(client="codex", type="request", tool="alpha", arguments="private")) + "\n"
+            file.write_text(line)
+            initial = rea_clients.read_events(config, cache=cache)
+            self.assertEqual(len(initial), 1)
+            self.assertNotIn("private", repr(cache))
+            with patch.object(Path, "open", side_effect=AssertionError("unexpected read")):
+                self.assertEqual(initial, rea_clients.read_events(config, cache=cache))
+            file.write_text(line * 2)
+            self.assertEqual(len(rea_clients.read_events(config, cache=cache)), 2)
+            file.unlink()
+            self.assertEqual(rea_clients.read_events(config, cache=cache), [])
+            self.assertFalse(cache)
+
 if __name__=="__main__":unittest.main()
