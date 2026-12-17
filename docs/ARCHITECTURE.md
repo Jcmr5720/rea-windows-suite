@@ -34,3 +34,13 @@ No se captura ancho de banda real ni se certifica el runtime privado. El doctor 
 El actualizador valida el ZIP portable en staging y deja la carpeta previa para rollback. La configuración vive fuera del paquete. El respaldo de analysis_store es una acción explícita, local y verificable; el monitor no copia ni modifica esos datos.
 
 El portable de CI incorpora colectores nativos con manifiesto de integridad SHA-256. Desde fuentes, el primer lanzamiento compila colectores de forma local cuando existen compiladores; si fallan, utiliza PowerShell/WMI y netstat. Se leen solo archivos de diarios recientes con límites de tamaño y caché. No hay dependencias externas del panel.
+
+## Catálogo persistente de fuentes REA V4
+
+El adaptador de desarrollo de REA V4 puede resolver fuentes locales con el prefijo `@<project-id>` sin añadir herramientas ni alterar el esquema MCP. Los IDs `mu-season6-reference` (solo lectura) y `kantalibre` (borradores controlados) son perfiles de código; sus rutas absolutas se configuran únicamente en `%LOCALAPPDATA%\REA-Windows-Tunnel\source-catalog.json`, nunca en Git. Los borradores KantaLibre y el índice viven también fuera de los repositorios fuente.
+
+`scripts/source_catalog.cjs` mantiene inventario incremental, hashes SHA-256 y candidatos léxicos de símbolos; no copia archivos fuente. Reutiliza hashes/símbolos cuando identidad, tamaño, fecha y archivo coinciden, y fuerza verificación completa periódica. Omite dependencias, artefactos compilados, cachés, secretos y rutas de enlace simbólico. Los recursos binarios se indexan por hash y no se leen como texto. La búsqueda es léxica, no demuestra semántica ni compatibilidad nativa.
+
+En el MCP existente, `list` con `path: "@mu-season6-reference"` o `"@kantalibre"` resuelve el proyecto; se puede añadir un prefijo relativo. `search` busca símbolos y retorna ruta, línea y hash del archivo. `read` es de solo lectura para la referencia. KantaLibre permite borradores fuera del checkout y trabajos `build`/`test` únicamente para tareas declaradas en una lista fija; su job usa el gestor persistente existente. Git solo crea commits aislados en `rea/development` y sincroniza sin force-push después de revalidar el head y los paths. No cambia el árbol de trabajo de la rama principal.
+
+Configuración de ejemplo (las rutas reales permanecen en la máquina del usuario): [source-catalog.example.json](../config/source-catalog.example.json). Contrato y exclusiones: [source-catalog.md](source-catalog.md).

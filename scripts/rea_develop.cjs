@@ -1,7 +1,48 @@
 'use strict';
 // Only Git blobs. Never check out untrusted code or run repository hooks.
-module.exports=function develop(a,{git,hash,check,home,fs,path,audit,launch}){
+module.exports=function develop(a,{git,hash,check,home,fs,path,audit,launch,launchProject}){
  const ref='refs/heads/rea/development', op=a.operation;
+ const sourceCatalog=require('./source_catalog.cjs').createSourceCatalog({home});
+ const sourceRef=sourceCatalog.resolve(a.path);
+ if(sourceRef){
+   const {id,relative}=sourceRef, projectPath='@'+id+(relative?'/'+relative:'');
+   if(op==='list')return sourceCatalog.list(projectPath);
+   if(op==='search')return sourceCatalog.search(projectPath,a.query);
+   if(op==='read'){
+     const draft=relative?sourceCatalog.draftRead(id,relative):null;
+     if(draft)return {project:id,path:relative,text:draft.text,sha256:draft.draftSha256,baseSha256:draft.baseSha256,baseRef:draft.baseRef,draft:true};
+     return sourceCatalog.read(projectPath);
+   }
+   if(op==='write'||op==='patch'){
+     check(relative.length>0);
+     const draft=sourceCatalog.draftRead(id,relative);
+     const current=draft?{text:draft.text,sha256:draft.draftSha256}:sourceCatalog.read(projectPath);
+     const sha=current?.sha256||'absent';
+     check(a.expectedSha256===sha);
+     let content=a.content;
+     if(op==='patch'){
+       check(typeof a.before==='string'&&a.before&&typeof a.after==='string'&&typeof current.text==='string'&&current.text.split(a.before).length===2);
+       content=current.text.replace(a.before,()=>a.after);
+     }
+     return sourceCatalog.draft(id,relative,op,content,draft?.baseSha256||sha);
+   }
+   if(op==='restore')return sourceCatalog.draftRestore(id,relative);
+   if(op==='git_status')return sourceCatalog.gitStatus(id);
+   if(op==='git_commit'){
+     check(relative.length>0);
+     return sourceCatalog.gitCommit(id,relative,a.query,a.expectedSha256);
+   }
+   if(op==='git_sync'){
+     check(a.query===a.expectedSha256);
+     return sourceCatalog.gitSync(id,a.query);
+   }
+   if(op==='build'||op==='test'){
+     const plan=sourceCatalog.buildPlan(id,relative,op,a.expectedSha256);
+     if(typeof launchProject!=='function')throw Error('Supervised project build/test runner is unavailable');
+     return launchProject(plan);
+   }
+   throw Error('Operation is not supported for this source project');
+ }
  const valid=p=>/^(?:tools|admin|web|native-lab)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.(?:py|cjs|mjs|js|css|html|md)$/.test(p)&&!/(?:secret|credential|password|private|vendor|node_modules)/i.test(p);
  const refs=git(['for-each-ref','--format=%(refname)',ref]).split('\n');
  const exists=refs.includes(ref),head=git(['rev-parse',exists?ref:'origin/main']);

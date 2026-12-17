@@ -25,7 +25,7 @@ jobs:
           $env:PYTHONPATH = 'apps/dashboard'
           python -m unittest discover -s tests -v
       - name: Node transport and dashboard
-        run: node --test --test-concurrency=1 tests/proxy.test.cjs tests/dashboard.test.cjs
+        run: node --test --test-concurrency=1 tests/proxy.test.cjs tests/dashboard.test.cjs tests/source_catalog.test.cjs
       - name: Validate optional tool installer syntax
         shell: pwsh
         run: |

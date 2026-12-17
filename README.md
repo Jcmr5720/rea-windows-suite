@@ -21,6 +21,8 @@ Tras configurar la suite puedes iniciar el monitor sin consola con `pyw -3 setup
 
 Para buscar herramientas en una exportación local usa `py -3 setup/discover.py catalog.json ghidra --limit 5`. Consulta [operación, diagnóstico y limitaciones](docs/OPERATIONS.md).
 
+El adaptador de desarrollo de REA V4 también puede usar un [catálogo persistente de fuentes](docs/source-catalog.md) para investigación incremental; las rutas y los índices permanecen locales.
+
 > **Alcance:** este repositorio contiene el monitor, adaptadores MCP y utilidades locales de instalación. Observa el catálogo que anuncia el runtime REA autorizado; no incluye ni modifica el motor privado, workers internos, credenciales o túneles personales. El modo demo funciona sin dicho runtime.
 
 ## Capturas del dashboard
