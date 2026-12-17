@@ -31,6 +31,14 @@ const PROJECTS = Object.freeze({
     gitRemote: 'https://github.com/Jcmr5720/kantalibre.git',
     gitBranch: 'rea/development',
   }),
+  brawllibre: Object.freeze({
+    access: 'controlled',
+    capabilities: Object.freeze(['research', 'draft-edit', 'code-analysis', 'git-management', 'local-remote-sync', 'build', 'test', 'opencv', 'evidence-analysis']),
+    write: true,
+    gitRemote: 'https://github.com/Jcmr5720/brawl-libre.git',
+    gitBranch: null,
+    gitBranches: Object.freeze(['main', 'integration/vercel']),
+  }),
 });
 
 const EXCLUDED_DIRS = new Set([
@@ -61,6 +69,7 @@ const KANTA_TASKS = Object.freeze({
   desktop: Object.freeze({ build: 'build', test: 'test' }),
   bridge: Object.freeze({ build: 'build', test: 'test' }),
 });
+const BRAWLLIBRE_TASKS = Object.freeze({});
 
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const safeRelative = (value) => typeof value === 'string' && value.length <= 512 &&
@@ -269,7 +278,7 @@ function createSourceCatalog({ home, configPath, now = () => Date.now() }) {
   };
   const resolve = (pathValue) => {
     if (typeof pathValue !== 'string') return null;
-    const m = pathValue.match(/^@(mu-season6-reference|kantalibre)(?:\/(.*))?$/i);
+      const m = pathValue.match(/^@(mu-season6-reference|kantalibre|brawllibre)(?:\/(.*))?$/i);
     if (!m) return null;
     const id = m[1].toLowerCase();
     const relative = m[2] || '';
@@ -363,15 +372,18 @@ function createSourceCatalog({ home, configPath, now = () => Date.now() }) {
     gitStatus(id) {
       const selected = project(id);
       if (!selected.profile.write || !selected.profile.gitRemote) throw new Error('Git operations are disabled for this source');
-      return { project: id, remote: selected.profile.gitRemote, branch: selected.profile.gitBranch,
-        currentBranch: runGit(selected.root, ['branch', '--show-current']),
-        originMain: runGit(selected.root, ['rev-parse', 'origin/main']),
-        developmentRef: getGitRef(selected.root, 'refs/heads/rea/development'),
+      const currentBranch = runGit(selected.root, ['branch', '--show-current']);
+      return { project: id, remote: selected.profile.gitRemote, branch: selected.profile.gitBranch || null,
+        branches: selected.profile.gitBranches || [selected.profile.gitBranch],
+        currentBranch,
+        branchHeads: Object.fromEntries((selected.profile.gitBranches || [selected.profile.gitBranch]).map((branch) => [branch, getGitRef(selected.root, 'refs/heads/' + branch) || getGitRef(selected.root, 'refs/remotes/origin/' + branch) || runGit(selected.root, ['ls-remote', '--heads', 'origin', branch]).split(/\s+/)[0] || null])),
+        currentHead: getGitRef(selected.root, 'refs/heads/' + currentBranch),
         workingTreePreserved: true };
     },
     gitCommit(id, relative, query, expectedSha256) {
       const selected = project(id);
       if (!selected.profile.write) throw new Error('This source is read-only');
+      if (!selected.profile.gitBranch) throw new Error('This source requires an explicit authorized target branch');
       if (!safeRelative(relative) || !sourceKind(relative) || BINARY_RESOURCE_EXT.has(path.extname(relative).toLowerCase())) throw new Error('Commit path is outside the source policy');
       const file = path.join(rootDir, 'drafts', id, sha256(Buffer.from(relative, 'utf8')) + '.json');
       const draft = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -397,15 +409,22 @@ function createSourceCatalog({ home, configPath, now = () => Date.now() }) {
     gitSync(id, query) {
       const selected = project(id);
       if (!selected.profile.write || !selected.profile.gitRemote) throw new Error('Git synchronization is disabled');
-      const ref = 'refs/heads/' + selected.profile.gitBranch;
+      const requestedBranch = typeof query === 'object' && query !== null ? query.branch : selected.profile.gitBranch;
+      const expectedHead = typeof query === 'object' && query !== null ? query.head : query;
+      const authorizedBranches = selected.profile.gitBranches || [selected.profile.gitBranch];
+      const branch = requestedBranch || runGit(selected.root, ['branch', '--show-current']);
+      if (!authorizedBranches.includes(branch)) throw new Error('Select an authorized source branch');
+      const ref = 'refs/heads/' + branch;
       const head = runGit(selected.root, ['rev-parse', ref]);
-      if (query !== head) throw new Error('Git head changed; reread status before synchronizing');
-      const changes = runGit(selected.root, ['diff', '--name-only', 'origin/main', head]).split(/\r?\n/).filter(Boolean);
-      if (!changes.length || changes.some((p) => !safeRelative(p) || !sourceKind(p) || BINARY_RESOURCE_EXT.has(path.extname(p).toLowerCase()))) throw new Error('Branch contains unapproved changes');
+      if (expectedHead !== head) throw new Error('Git head changed; reread status before synchronizing');
+      const base = getGitRef(selected.root, 'refs/remotes/origin/' + branch);
+      if (!base) throw new Error('Authorized remote branch is unavailable; fetch it before synchronizing');
+      const changes = runGit(selected.root, ['diff', '--name-only', base, head]).split(/\r?\n/).filter(Boolean);
+      if (changes.some((p) => !safeRelative(p) || !sourceKind(p) || BINARY_RESOURCE_EXT.has(path.extname(p).toLowerCase()))) throw new Error('Branch contains unapproved changes');
       runGit(selected.root, ['push', '--no-force', 'origin', ref + ':' + ref]);
-      const remoteHead = runGit(selected.root, ['ls-remote', '--heads', 'origin', ref]).split(/\s+/)[0];
+      const remoteHead = runGit(selected.root, ['ls-remote', '--heads', 'origin', branch]).split(/\s+/)[0];
       if (remoteHead !== head) throw new Error('Git push readback did not match the authorized head');
-      return { project: id, head, ref, pushed: true, force: false, changes };
+      return { project: id, branch, head, ref, pushed: true, force: false, changes };
     },
     draftRead(id, relative) {
       if (!Object.hasOwn(PROJECTS, id)) throw new Error('Unknown source project');
@@ -423,9 +442,10 @@ function createSourceCatalog({ home, configPath, now = () => Date.now() }) {
     },
     buildPlan(id, relative, operation, expectedSha256) {
       const selected = project(id);
-      if (id !== 'kantalibre' || !selected.profile.write || !['build', 'test'].includes(operation)) throw new Error('Build/test is not authorized for this source');
-      const packageName = (relative || '').replace(/\\/g, '/').replace(/^@kantalibre\/?/, '').replace(/\/$/, '');
-      if (!Object.hasOwn(KANTA_TASKS, packageName) || !Object.hasOwn(KANTA_TASKS[packageName], operation)) throw new Error('Select an allowlisted KantaLibre package task');
+      if (!['kantalibre', 'brawllibre'].includes(id) || !selected.profile.write || !['build', 'test'].includes(operation)) throw new Error('Build/test is not authorized for this source');
+      const tasks = id === 'kantalibre' ? KANTA_TASKS : BRAWLLIBRE_TASKS;
+      const packageName = (relative || '').replace(/\\/g, '/').replace(new RegExp('^@' + id + '/?'), '').replace(/\/$/, '');
+      if (!Object.hasOwn(tasks, packageName) || !Object.hasOwn(tasks[packageName], operation)) throw new Error('Select an allowlisted project package task');
       const packagePath = path.join(selected.root, packageName, 'package.json');
       let current = selected.root;
       for (const part of [packageName, 'package.json']) {
@@ -441,7 +461,7 @@ function createSourceCatalog({ home, configPath, now = () => Date.now() }) {
       const bytes = fs.readFileSync(packagePath), digest = sha256(bytes);
       if (digest !== expectedSha256) throw new Error('Package manifest changed; reread before starting the job');
       const manifest = JSON.parse(bytes.toString('utf8'));
-      const script = KANTA_TASKS[packageName][operation];
+      const script = tasks[packageName][operation];
       const command = manifest.scripts?.[script];
       if (typeof command !== 'string' || command.length > 1024) throw new Error('Allowlisted package script is not present');
       if (/playwright/i.test(command) && !/(?:^|\s)--workers=1(?:\s|$)/i.test(command)) throw new Error('Playwright tasks require --workers=1');

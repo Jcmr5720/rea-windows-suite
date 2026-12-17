@@ -30,6 +30,26 @@ module.exports=function develop(a,{git,hash,check,home,fs,path,audit,launch,laun
    if(op==='git_status')return sourceCatalog.gitStatus(id);
    if(op==='git_commit'){
      check(relative.length>0);
+     if(id==='brawllibre'){
+       check(['main','integration/vercel'].includes(a.branch));
+       const status=sourceCatalog.gitStatus(id);
+       check(status.currentBranch===a.branch&&status.currentHead===a.query);
+       const draft=sourceCatalog.draftRead(id,relative);
+       check(draft&&draft.baseRef===a.query&&draft.draftSha256===a.expectedSha256);
+       const cp=require('node:child_process'), crypto=require('node:crypto');
+       const blob=cp.execFileSync('git',['-C',status.root,'hash-object','-w','--stdin'],{input:draft.text,encoding:'utf8',windowsHide:true}).trim();
+       const env={...process.env,GIT_INDEX_FILE:path.join(home,'source-catalog','brawllibre-index-'+crypto.randomUUID())};
+       try{
+         const git=(args)=>cp.execFileSync('git',['-C',status.root,...args],{env,encoding:'utf8',windowsHide:true}).trim();
+         git(['read-tree',a.query]);git(['update-index','--add','--cacheinfo','100644',blob,relative]);
+         const tree=git(['write-tree']);
+         check(git(['diff-tree','--no-commit-id','--name-only','-r',a.query,tree])===relative);
+         const commit=git(['commit-tree',tree,'-p',a.query,'-m','Update '+relative]);
+         git(['update-ref','refs/heads/'+a.branch,commit,a.query]);
+         sourceCatalog.draftRestore(id,relative);
+         return {project:id,commit,parent:a.query,branch:a.branch,ref:'refs/heads/'+a.branch,changed:[relative],workingTreePreserved:true};
+       }finally{try{require('node:fs').rmSync(env.GIT_INDEX_FILE,{force:true});require('node:fs').rmSync(env.GIT_INDEX_FILE+'.lock',{force:true})}catch{}}
+     }
      return sourceCatalog.gitCommit(id,relative,a.query,a.expectedSha256);
    }
    if(op==='git_sync'){
