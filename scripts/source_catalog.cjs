@@ -69,7 +69,12 @@ const KANTA_TASKS = Object.freeze({
   desktop: Object.freeze({ build: 'build', test: 'test' }),
   bridge: Object.freeze({ build: 'build', test: 'test' }),
 });
-const BRAWLLIBRE_TASKS = Object.freeze({});
+const BRAWLLIBRE_TASKS = Object.freeze({
+  'upstream/brawl-draft/frontend': Object.freeze({ build: 'npm-build' }),
+  'upstream/brawl-stars-explorer': Object.freeze({ build: 'npm-build' }),
+  'upstream/brawl-draft/backend': Object.freeze({ test: 'brawl-local-ci' }),
+  'scripts/local-ci': Object.freeze({ test: 'brawl-local-ci' }),
+});
 
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const safeRelative = (value) => typeof value === 'string' && value.length <= 512 &&
@@ -417,6 +422,21 @@ function createSourceCatalog({ home, configPath, now = () => Date.now() }) {
       const ref = 'refs/heads/' + branch;
       const head = runGit(selected.root, ['rev-parse', ref]);
       if (expectedHead !== head) throw new Error('Git head changed; reread status before synchronizing');
+      if (id === 'brawllibre') {
+        if (runGit(selected.root, ['branch', '--show-current']) !== branch) throw new Error('Switch to the authorized branch before incoming synchronization');
+        if (runGit(selected.root, ['status', '--porcelain', '--untracked-files=all'])) throw new Error('Working tree is not clean; incoming fast-forward refused');
+        runGit(selected.root, ['fetch', '--no-tags', 'origin', branch]);
+        const remoteHead = getGitRef(selected.root, 'refs/remotes/origin/' + branch);
+        if (!remoteHead) throw new Error('Authorized remote branch is unavailable after fetch');
+        const counts = runGit(selected.root, ['rev-list', '--left-right', '--count', head + '...' + remoteHead]).split(/\s+/).map(Number);
+        if (counts.length !== 2 || counts.some((n) => !Number.isInteger(n))) throw new Error('Unable to determine fast-forward relationship');
+        if (counts[0] > 0 && counts[1] > 0) throw new Error('Local and remote branches diverged; no history was changed');
+        if (counts[1] > 0) runGit(selected.root, ['merge', '--ff-only', remoteHead]);
+        const currentHead = runGit(selected.root, ['rev-parse', 'HEAD']);
+        if (currentHead !== remoteHead) throw new Error('Incoming fast-forward verification failed');
+        return { project: id, branch, previousHead: head, head: currentHead, ref, pulled: counts[1] > 0,
+          fastForward: true, force: false, workingTreeClean: true };
+      }
       const base = getGitRef(selected.root, 'refs/remotes/origin/' + branch);
       if (!base) throw new Error('Authorized remote branch is unavailable; fetch it before synchronizing');
       const changes = runGit(selected.root, ['diff', '--name-only', base, head]).split(/\r?\n/).filter(Boolean);
@@ -446,6 +466,37 @@ function createSourceCatalog({ home, configPath, now = () => Date.now() }) {
       const tasks = id === 'kantalibre' ? KANTA_TASKS : BRAWLLIBRE_TASKS;
       const packageName = (relative || '').replace(/\\/g, '/').replace(new RegExp('^@' + id + '/?'), '').replace(/\/$/, '');
       if (!Object.hasOwn(tasks, packageName) || !Object.hasOwn(tasks[packageName], operation)) throw new Error('Select an allowlisted project package task');
+      if (id === 'brawllibre') {
+        const taskKind = tasks[packageName][operation];
+        const pythonTask = taskKind === 'brawl-local-ci';
+        const manifestName = pythonTask ? 'backend-tests.py' : 'package.json';
+        const packageRoot = path.join(selected.root, pythonTask ? 'scripts/local-ci' : packageName);
+        const manifestPath = path.join(packageRoot, manifestName);
+        for (const candidate of [packageRoot, manifestPath]) {
+          const st = fs.lstatSync(candidate);
+          if (st.isSymbolicLink() || (!candidate.endsWith(manifestName) && !st.isDirectory()) || (candidate.endsWith(manifestName) && !st.isFile())) throw new Error('Build/test path must contain only real files and directories');
+        }
+        const realPackage = fs.realpathSync.native(packageRoot);
+        const relativePackage = path.relative(selected.root, realPackage);
+        if (relativePackage.startsWith('..') || path.isAbsolute(relativePackage)) throw new Error('Build/test path escaped its authorized root');
+        const stat = fs.statSync(manifestPath);
+        if (stat.size > 65536) throw new Error('Task manifest is too large');
+        const bytes = fs.readFileSync(manifestPath), digest = sha256(bytes);
+        if (digest !== expectedSha256) throw new Error('Task manifest changed; reread before starting the job');
+        if (pythonTask) return { project: id, package: packageName, operation, taskKind, manifestName,
+          packageJsonSha256: digest, workingDirectory: packageRoot, launcherPath: manifestPath,
+          timeoutSeconds: 1800, networkPolicy: 'project-dependencies-install-when-requested', concurrentWorkers: 1 };
+        const manifest = JSON.parse(bytes.toString('utf8'));
+        const command = manifest.scripts?.build;
+        if (typeof command !== 'string' || command.length > 1024) throw new Error('Allowlisted package build script is not present');
+        if (/playwright/i.test(command) && !/(?:^|\s)--workers=1(?:\s|$)/i.test(command)) throw new Error('Playwright tasks require --workers=1');
+        const lockPath = path.join(packageRoot, 'package-lock.json'), lockStat = fs.lstatSync(lockPath);
+        if (!lockStat.isFile() || lockStat.isSymbolicLink() || lockStat.size > 8 * 1024 * 1024) throw new Error('Pinned npm lockfile is unavailable');
+        return { project: id, package: packageName, operation, taskKind, script: 'build', command,
+          packageJsonSha256: digest, packageLockSha256: sha256(fs.readFileSync(lockPath)),
+          workingDirectory: packageRoot, npmArgs: ['run', 'build'], timeoutSeconds: 1800,
+          networkPolicy: 'offline-after-pinned-install', concurrentWorkers: 1 };
+      }
       const packagePath = path.join(selected.root, packageName, 'package.json');
       let current = selected.root;
       for (const part of [packageName, 'package.json']) {
